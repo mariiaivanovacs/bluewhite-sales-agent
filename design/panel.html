@@ -1,0 +1,295 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Manager panel · BlueWhite Sales Agent (demo)</title>
+<link rel="stylesheet" href="tokens.css?v=2">
+<link rel="stylesheet" href="app.css?v=2">
+<style>
+  .layout { display: grid; grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr); gap: 18px; align-items: start; }
+  .filters { display: flex; gap: 6px; flex-wrap: wrap; }
+  .filters button { height: 36px; border: 1px solid #DCE8F1; background: #fff; border-radius: var(--bw-r-pill); padding: 0 16px; font: 500 13px var(--bw-font); color: var(--bw-navy-900); cursor: pointer; }
+  .filters button[aria-pressed="true"] { background: var(--bw-navy-800); border-color: var(--bw-navy-800); color: #fff; }
+  .lead-name { font-weight: 600; }
+  .lead-name { white-space: nowrap; }
+  .lead-name small { display: block; max-width: 190px; overflow: hidden; text-overflow: ellipsis; font-weight: 500; color: var(--bw-muted); font-size: 12px; }
+  .chs { display: flex; gap: 4px; }
+  .grid tbody tr { cursor: pointer; }
+  .grid tbody tr:hover td { background: #F7FBFE; }
+  .grid tbody tr[aria-selected="true"] td { background: var(--bw-blue-50); }
+  .grid tbody tr[aria-selected="true"] td:first-child { box-shadow: inset 3px 0 0 var(--bw-blue-700); }
+  .seg { display: inline-grid; place-items: center; width: 24px; height: 24px; border-radius: 6px; background: var(--bw-navy-800); color: var(--bw-blue-100); font-size: 12px; font-weight: 700; }
+  .seg--x { background: #E6EBF0; color: #51606E; }
+  .muted { color: var(--bw-muted); font-size: 12px; }
+
+  /* Lead detail */
+  .lead-top { padding: 16px 18px; border-bottom: 1px solid var(--bw-line); display: grid; grid-template-columns: 1fr auto; gap: 8px 16px; }
+  .lead-top h2 { font-size: 20px; }
+  .lead-top .meta { display: flex; flex-wrap: wrap; gap: 6px; grid-column: 1 / -1; }
+  .why { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: 6px; font-size: 12px; }
+  .why span { background: #F1F6FA; border-radius: 6px; padding: 2px 8px; }
+  .why b { color: var(--bw-ok); }
+  .thread { padding: 14px 18px; display: flex; flex-direction: column; gap: 10px; max-height: 420px; overflow-y: auto; background: var(--bw-bg-app); }
+  .t-msg { display: grid; grid-template-columns: 24px 1fr; gap: 8px; max-width: 88%; }
+  .t-msg .bubble { padding: 9px 12px; border-radius: 14px; font-size: 13.5px; line-height: 1.5; background: #fff; border: 1px solid var(--bw-line); }
+  .t-msg.lead .bubble { background: #fff; }
+  .t-msg.agent { margin-left: auto; grid-template-columns: 1fr 24px; }
+  .t-msg.agent .ch { order: 2; }
+  .t-msg.agent .bubble { background: var(--bw-blue-700); color: #fff; border-color: var(--bw-blue-700); }
+  .t-msg .by { display: block; font-size: 11px; color: var(--bw-muted); margin-bottom: 3px; }
+  .t-msg.agent .by { color: var(--bw-blue-100); }
+  .t-sys { align-self: center; display: flex; align-items: center; gap: 8px; font-size: 12px; color: var(--bw-muted); background: #fff; border: 1px dashed var(--bw-line); border-radius: var(--bw-r-pill); padding: 4px 12px; text-align: center; }
+
+  .approval-wrap { padding: 14px 18px 4px; }
+  .approval { border: 2px solid #E2B33C; background: #FFFBF0; border-radius: 16px; padding: 14px; }
+  .approval-h { display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap; margin-bottom: 10px; }
+  .approval-h strong { font-size: 14px; }
+  .email { background: #fff; border: 1px solid var(--bw-line); border-radius: 12px; font-size: 13px; }
+  .email dl { margin: 0; padding: 10px 12px; border-bottom: 1px solid var(--bw-line); display: grid; grid-template-columns: 64px 1fr; gap: 2px 8px; }
+  .email dt { color: var(--bw-muted); } .email dd { margin: 0; font-weight: 500; }
+  .email .body { padding: 10px 12px; line-height: 1.55; }
+  .email .body p { margin: 0 0 8px; }
+  .email ul { margin: 0 0 8px; padding-left: 18px; }
+  .checks { display: flex; flex-wrap: wrap; gap: 6px; margin: 10px 0; }
+  .actions { display: flex; gap: 8px; flex-wrap: wrap; }
+  .crm { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; padding: 12px 18px; border-top: 1px solid var(--bw-line); font-size: 12.5px; color: var(--bw-muted); }
+
+  /* States */
+  .states { display: grid; grid-template-columns: repeat(3, 1fr); gap: 16px; margin-top: 28px; }
+  .state-box { min-height: 210px; display: flex; flex-direction: column; }
+  .state-box .panel-h h2 { font-size: 14px; }
+  .skel { padding: 14px 18px; display: grid; gap: 14px; }
+  .skel div { height: 14px; border-radius: 7px; background: linear-gradient(90deg, #E8F0F6 25%, #F4F8FB 50%, #E8F0F6 75%); background-size: 200% 100%; animation: sh 1.4s infinite; }
+  .skel div:nth-child(2n) { width: 72%; }
+  @keyframes sh { to { background-position: -200% 0; } }
+  @media (prefers-reduced-motion: reduce) { .skel div { animation: none; } }
+  .center { flex: 1; display: grid; place-items: center; text-align: center; padding: 18px; font-size: 13.5px; }
+  .center p { margin: 6px 0 12px; color: var(--bw-muted); }
+  .err { color: var(--bw-danger); font-weight: 700; }
+
+  @media (max-width: 1100px) { .layout { grid-template-columns: minmax(0, 1fr); } .states { grid-template-columns: 1fr; } }
+  @media (max-width: 760px) {
+    .grid thead, .grid .hide-sm { display: none; }
+    .grid, .grid tbody { display: block; }
+    .grid tbody tr { display: grid; grid-template-columns: auto 1fr auto; align-items: center; gap: 8px 10px; padding: 12px 14px; border-bottom: 1px solid #E6EFF6; }
+    .grid td { padding: 0; border: 0; background: none !important; }
+    .grid td:nth-child(1) { grid-column: 1 / 3; grid-row: 1; }
+    .grid td:nth-child(3) { grid-column: 3; grid-row: 1; }
+    .grid td:nth-child(2) { grid-column: 1; grid-row: 2; }
+    .grid td:nth-child(4) { grid-column: 2; grid-row: 2; }
+    .grid td:nth-child(5) { grid-column: 3; grid-row: 2; }
+    .grid tbody tr[aria-selected="true"] { background: var(--bw-blue-50); box-shadow: inset 3px 0 0 var(--bw-blue-700); }
+    .grid tbody tr[aria-selected="true"] td:first-child { box-shadow: none; }
+    .t-sys { overflow-wrap: anywhere; border-radius: 12px; }
+    .thread, .approval-wrap { padding-left: 12px; padding-right: 12px; }
+    .t-msg { max-width: 100%; }
+    .lead-top { grid-template-columns: 1fr; }
+    .actions .bw-btn { flex: 1; justify-content: center; }
+  }
+  .grid td, .grid th { padding-left: 12px; padding-right: 12px; }
+</style>
+</head>
+<body class="app">
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <symbol id="i-web" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c3 3.2 3 14.8 0 18M12 3c-3 3.2-3 14.8 0 18"/></symbol>
+  <symbol id="i-tg" viewBox="0 0 24 24"><path d="M21 4 3 11l7 2.5L12.5 21 21 4zM10 13.5 21 4"/></symbol>
+  <symbol id="i-mail" viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="m3 7 9 6 9-6"/></symbol>
+  <symbol id="i-shield" viewBox="0 0 24 24"><path d="M12 3 5 6v6c0 4.5 3 7.5 7 9 4-1.5 7-4.5 7-9V6z"/><path d="m9.5 9.5 5 5m0-5-5 5"/></symbol>
+  <symbol id="i-cal" viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/></symbol>
+  <symbol id="i-spark" viewBox="0 0 24 24"><path d="M12 3v4M12 17v4M3 12h4M17 12h4M6 6l2.5 2.5M15.5 15.5 18 18M18 6l-2.5 2.5M8.5 15.5 6 18"/></symbol>
+  <symbol id="i-repeat" viewBox="0 0 24 24"><path d="m17 2 4 4-4 4M3 12v-2a4 4 0 0 1 4-4h14M7 22l-4-4 4-4M21 12v2a4 4 0 0 1-4 4H3"/></symbol>
+  <symbol id="i-sun" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></symbol>
+  <symbol id="i-moon" viewBox="0 0 24 24"><path d="M21 12.8A9 9 0 1 1 11.2 3 7 7 0 0 0 21 12.8z"/></symbol>
+  <symbol id="i-check" viewBox="0 0 24 24"><path d="m5 12 5 5L20 7"/></symbol>
+</svg>
+
+<header class="topbar">
+  <a class="bw-logo" href="#"><img src="data:image/png;base64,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" alt="Blue White Agency" width="112" height="45"></a>
+  <div class="product">Sales Agent<small>Manager panel</small></div>
+  <nav class="tabs" aria-label="Sections">
+    <a href="panel.html" aria-current="page">Leads</a>
+    <a href="autonomy.html">Autonomy</a>
+    <a href="how.html">How it works</a>
+    <a href="widget.html">Widget</a>
+  </nav>
+  <div class="spacer"></div>
+  <span class="demo-note">Demo by Maria Ivanova, not an official Blue White product</span>
+  <div class="who"><span>Manager</span><div class="ava" aria-hidden="true">M</div></div>
+</header>
+
+<section class="hero-band"><div class="hero-band__in">
+  <div><p class="eyebrow">Manager panel · demo data</p><h1>Every lead, <span>one thread</span></h1><p class="sub">Web chat, Telegram and email land in the same conversation. The agent qualifies and books; you approve anything with a price.</p></div>
+  <div class="kpis"><div class="kpi"><em>New today</em><strong>3</strong></div><div class="kpi"><em>Hot leads</em><strong>3</strong></div><div class="kpi"><em>Meetings booked</em><strong>2</strong></div><div class="kpi kpi--warn"><em>Waiting for you</em><strong>1</strong></div></div>
+</div></section>
+<main class="page">
+
+  <div class="toolbar">
+    <div class="filters" role="group" aria-label="Filter leads">
+      <button type="button" aria-pressed="true">All 8</button>
+      <button type="button" aria-pressed="false">Hot 3</button>
+      <button type="button" aria-pressed="false">Needs approval 1</button>
+      <button type="button" aria-pressed="false">Filtered 1</button>
+    </div>
+    <span class="muted">Fictional companies · updated 14:15</span>
+  </div>
+
+  <div class="layout">
+    <!-- Leads list -->
+    <section class="panel" aria-labelledby="leads-h">
+      <div class="panel-h"><h2 id="leads-h">Inbox</h2><span class="muted">Sorted by score</span></div>
+      <table class="grid">
+        <thead><tr><th>Lead</th><th>Seg.</th><th>Score</th><th>Channels</th><th>Stage</th><th class="hide-sm">Last</th></tr></thead>
+        <tbody>
+          <tr aria-selected="true" tabindex="0">
+            <td><div class="lead-name">Andris Ozols<small>Baltic Thermal Works · LV → DE</small></div></td>
+            <td><span class="seg" title="A: EU B2B manufacturer">A</span></td>
+            <td><span class="score score--hot">86<i><b style="width:86%"></b></i></span></td>
+            <td><div class="chs"><span class="ch ch--web" title="Web chat"><svg class="i" width="16" height="16" aria-hidden="true"><use href="#i-web"/></svg></span><span class="ch ch--tg" title="Telegram"><svg class="i" width="16" height="16" aria-hidden="true"><use href="#i-tg"/></svg></span><span class="ch ch--mail" title="Email"><svg class="i" width="16" height="16" aria-hidden="true"><use href="#i-mail"/></svg></span></div></td>
+            <td><span class="bw-chip bw-chip--warn">Needs approval</span></td>
+            <td class="hide-sm muted">14:12</td>
+          </tr>
+          <tr tabindex="0">
+            <td><div class="lead-name">James Whitfield<small>Northgate Pumps Ltd · UK</small></div></td>
+            <td><span class="seg">A</span></td>
+            <td><span class="score score--hot">79<i><b style="width:79%"></b></i></span></td>
+            <td><div class="chs"><span class="ch ch--web" title="Web chat"><svg class="i" width="16" height="16" aria-hidden="true"><use href="#i-web"/></svg></span><span class="ch ch--tg off" title="No Telegram"><svg class="i" width="16" height="16" aria-hidden="true"><use href="#i-tg"/></svg></span><span class="ch ch--mail" title="Email"><svg class="i" width="16" height="16" aria-hidden="true"><use href="#i-mail"/></svg></span></div></td>
+            <td><span class="bw-chip bw-chip--ok">Meeting booked</span></td>
+            <td class="hide-sm muted">11:40</td>
+          </tr>
+          <tr tabindex="0">
+            <td><div class="lead-name">Elena Sokolova<small>Costa Habitat · ES, real estate</small></div></td>
+            <td><span class="seg">C</span></td>
+            <td><span class="score score--hot">74<i><b style="width:74%"></b></i></span></td>
+            <td><div class="chs"><span class="ch ch--web off"><svg class="i" width="16" height="16" aria-hidden="true"><use href="#i-web"/></svg></span><span class="ch ch--tg" title="Telegram"><svg class="i" width="16" height="16" aria-hidden="true"><use href="#i-tg"/></svg></span><span class="ch ch--mail off"><svg class="i" width="16" height="16" aria-hidden="true"><use href="#i-mail"/></svg></span></div></td>
+            <td><span class="bw-chip">Qualified</span></td>
+            <td class="hide-sm muted">10:05</td>
+          </tr>
+          <tr tabindex="0">
+            <td><div class="lead-name">Mark Jensen<small>Fjordline SaaS · DK, GEO</small></div></td>
+            <td><span class="seg">F</span></td>
+            <td><span class="score">66<i><b style="width:66%"></b></i></span></td>
+            <td><div class="chs"><span class="ch ch--web off"><svg class="i" width="16" height="16" aria-hidden="true"><use href="#i-web"/></svg></span><span class="ch ch--tg off"><svg class="i" width="16" height="16" aria-hidden="true"><use href="#i-tg"/></svg></span><span class="ch ch--mail" title="Email"><svg class="i" width="16" height="16" aria-hidden="true"><use href="#i-mail"/></svg></span></div></td>
+            <td><span class="bw-chip">GEO audit offered</span></td>
+            <td class="hide-sm muted">Yesterday</td>
+          </tr>
+          <tr tabindex="0">
+            <td><div class="lead-name">Dmitry K.<small>Founder, logistics · DE</small></div></td>
+            <td><span class="seg">D</span></td>
+            <td><span class="score">61<i><b style="width:61%"></b></i></span></td>
+            <td><div class="chs"><span class="ch ch--web" title="Web chat"><svg class="i" width="16" height="16" aria-hidden="true"><use href="#i-web"/></svg></span><span class="ch ch--tg" title="Telegram"><svg class="i" width="16" height="16" aria-hidden="true"><use href="#i-tg"/></svg></span><span class="ch ch--mail off"><svg class="i" width="16" height="16" aria-hidden="true"><use href="#i-mail"/></svg></span></div></td>
+            <td><span class="bw-chip">Follow-up 24h sent</span></td>
+            <td class="hide-sm muted">Yesterday</td>
+          </tr>
+          <tr tabindex="0">
+            <td><div class="lead-name">Laura Bērziņa<small>Catering, Riga</small></div></td>
+            <td><span class="seg">B</span></td>
+            <td><span class="score">48<i><b style="width:48%"></b></i></span></td>
+            <td><div class="chs"><span class="ch ch--web" title="Web chat"><svg class="i" width="16" height="16" aria-hidden="true"><use href="#i-web"/></svg></span><span class="ch ch--tg off"><svg class="i" width="16" height="16" aria-hidden="true"><use href="#i-tg"/></svg></span><span class="ch ch--mail off"><svg class="i" width="16" height="16" aria-hidden="true"><use href="#i-mail"/></svg></span></div></td>
+            <td><span class="bw-chip">Nurture</span></td>
+            <td class="hide-sm muted">18 Dec</td>
+          </tr>
+          <tr tabindex="0">
+            <td><div class="lead-name">Visitor #2291<small>"Сайт за 100 €?"</small></div></td>
+            <td><span class="seg">E</span></td>
+            <td><span class="score score--low">18<i><b style="width:18%"></b></i></span></td>
+            <td><div class="chs"><span class="ch ch--web" title="Web chat"><svg class="i" width="16" height="16" aria-hidden="true"><use href="#i-web"/></svg></span><span class="ch ch--tg off"><svg class="i" width="16" height="16" aria-hidden="true"><use href="#i-tg"/></svg></span><span class="ch ch--mail off"><svg class="i" width="16" height="16" aria-hidden="true"><use href="#i-mail"/></svg></span></div></td>
+            <td><span class="bw-chip">Pointed to web prices</span></td>
+            <td class="hide-sm muted">18 Dec</td>
+          </tr>
+          <tr tabindex="0">
+            <td><div class="lead-name">seo-offers@…<small>Vendor / SEO spam</small></div></td>
+            <td><span class="seg seg--x">X</span></td>
+            <td><span class="score score--low">3<i><b style="width:3%"></b></i></span></td>
+            <td><div class="chs"><span class="ch ch--web off"><svg class="i" width="16" height="16" aria-hidden="true"><use href="#i-web"/></svg></span><span class="ch ch--tg off"><svg class="i" width="16" height="16" aria-hidden="true"><use href="#i-tg"/></svg></span><span class="ch ch--mail" title="Email"><svg class="i" width="16" height="16" aria-hidden="true"><use href="#i-mail"/></svg></span></div></td>
+            <td><span class="bw-chip bw-chip--danger">Filtered</span></td>
+            <td class="hide-sm muted">17 Dec</td>
+          </tr>
+        </tbody>
+      </table>
+    </section>
+
+    <!-- One lead, one thread -->
+    <section class="panel" aria-labelledby="lead-h">
+      <div class="lead-top">
+        <div>
+          <h2 id="lead-h">Andris Ozols · Baltic Thermal Works</h2>
+          <div class="muted">Owner · industrial heat exchangers, Latvia · wants Germany and Scandinavia</div>
+        </div>
+        <span class="score score--hot" aria-label="Score 86 of 100">86<i><b style="width:86%"></b></i></span>
+        <div class="why" aria-label="Why this score">
+          <span><b>+20</b> B2B</span><span><b>+15</b> owner</span><span><b>+20</b> budget fits (≥ 1 200 €/mo)</span><span><b>+15</b> EU market</span><span><b>+10</b> no outbound team</span><span><b>+6</b> start &lt; 3 months</span>
+        </div>
+      </div>
+
+      <div class="thread" aria-label="Conversation, all channels">
+        <div class="t-sys"><span class="ch ch--web"><svg class="i" width="16" height="16" aria-hidden="true"><use href="#i-web"/></svg></span>Started in web chat · bluewhiteagency.com/ru/b2b-lead-generation</div>
+        <div class="t-msg lead"><span class="ch ch--web" title="Web chat"><svg class="i" width="16" height="16" aria-hidden="true"><use href="#i-web"/></svg></span><div class="bubble"><span class="by">Andris · web · 14:03</span>Мы производим промышленные теплообменники в Латвии, хотим клиентов в Германии и Скандинавии. Отдела продаж за рубежом нет. Сколько стоит B2B-лидогенерация?</div></div>
+        <div class="t-msg agent"><span class="ch ch--web"><svg class="i" width="16" height="16" aria-hidden="true"><use href="#i-web"/></svg></span><div class="bubble"><span class="by">Agent · web · 14:03</span>LinkedIn или Cold Email от 1 200 €/мес, связка LinkedIn + Email от 1 900 €/мес. Подписки на сервисы отдельно. Точную сумму назовёт менеджер.</div></div>
+        <div class="t-msg agent"><span class="ch ch--web"><svg class="i" width="16" height="16" aria-hidden="true"><use href="#i-web"/></svg></span><div class="bubble"><span class="by">Agent · web · 14:06</span>Встреча записана: вт 22.12, 11:00 (Рига), Google Meet.</div></div>
+        <div class="t-sys"><span class="ch ch--mail"><svg class="i" width="16" height="16" aria-hidden="true"><use href="#i-mail"/></svg></span>Booked in cal.com (demo calendar) · invite sent to andris@baltic-thermal.example · 14:06 · by agent</div>
+        <div class="t-sys"><span class="ch ch--tg"><svg class="i" width="16" height="16" aria-hidden="true"><use href="#i-tg"/></svg></span>Lead moved to Telegram · same thread</div>
+        <div class="t-msg lead"><span class="ch ch--tg" title="Telegram"><svg class="i" width="16" height="16" aria-hidden="true"><use href="#i-tg"/></svg></span><div class="bubble"><span class="by">Andris · Telegram · 14:10</span>Пишу сюда, так удобнее. Нас трое в руководстве, бюджет до 2 000 € в месяц нормально. Можно заранее посмотреть предложение?</div></div>
+        <div class="t-msg agent"><span class="ch ch--tg"><svg class="i" width="16" height="16" aria-hidden="true"><use href="#i-tg"/></svg></span><div class="bubble"><span class="by">Agent · Telegram · 14:11</span>Да, подготовлю письмо с планом и ценами. Менеджер проверит его и отправит на почту сегодня.</div></div>
+
+      </div>
+
+      <div class="approval-wrap">
+        <div class="approval" role="region" aria-label="Email waiting for approval">
+          <div class="approval-h">
+            <strong style="display:flex;align-items:center;gap:8px"><svg class="i" width="16" height="16" aria-hidden="true"><use href="#i-mail"/></svg>Waiting for your approval</strong>
+            <span class="bw-chip bw-chip--warn">Rule: emails with prices need a human</span>
+          </div>
+          <div class="email">
+            <dl><dt>To</dt><dd>andris@baltic-thermal.example</dd><dt>Subject</dt><dd>Blue White: выход на рынок Германии и Скандинавии</dd></dl>
+            <div class="body">
+              <p>Андрис, добрый день!</p>
+              <p>Как договорились в Telegram, коротко о формате до встречи во вторник, 22.12 в 11:00.</p>
+              <ul>
+                <li>LinkedIn + Email в одной цепочке касаний: от 1 900 € в месяц</li>
+                <li>Неделя 1: ICP, сегменты, оффер. Недели 2–4: тексты и первая волна</li>
+                <li>Подписки (Sales Navigator, домены, базы) оплачиваются отдельно</li>
+              </ul>
+              <p>Итоговую сумму подтвердим после оценки рынка на встрече.</p>
+            </div>
+          </div>
+          <div class="checks" aria-label="Output checks">
+            <span class="bw-chip bw-chip--ok"><svg class="i" width="16" height="16" aria-hidden="true"><use href="#i-check"/></svg>Prices match site (b2b-lead-generation)</span>
+            <span class="bw-chip bw-chip--ok"><svg class="i" width="16" height="16" aria-hidden="true"><use href="#i-check"/></svg>No promised results</span>
+            <span class="bw-chip bw-chip--ok"><svg class="i" width="16" height="16" aria-hidden="true"><use href="#i-check"/></svg>Language RU</span>
+          </div>
+          <div class="actions">
+            <button class="bw-btn bw-btn--ok" type="button">Approve &amp; send</button>
+            <button class="bw-btn bw-btn--outline" type="button">Edit</button>
+            <button class="bw-btn bw-btn--ghost" type="button" style="color:var(--bw-danger)">Reject</button>
+          </div>
+        </div>
+      </div>
+
+      <div class="crm">
+        <span class="bw-chip bw-chip--ok">HubSpot</span>
+        Deal "Baltic Thermal Works" · stage Meeting booked · synced through n8n at 14:11 · demo portal
+        <a href="#" style="margin-left:auto">Meeting in cal.com →</a> <a href="how.html#trace">Open trace →</a>
+      </div>
+    </section>
+  </div>
+
+  <h2 class="section-title" style="margin-top:32px">List states</h2>
+  <div class="states">
+    <section class="panel state-box" aria-label="Loading state">
+      <div class="panel-h"><h2>Loading</h2><span class="muted" role="status">Loading leads…</span></div>
+      <div class="skel" aria-hidden="true"><div></div><div></div><div></div><div></div><div></div></div>
+    </section>
+    <section class="panel state-box" aria-label="Empty state">
+      <div class="panel-h"><h2>Empty</h2></div>
+      <div class="center"><div><strong>No leads yet</strong><p>New chats from the widget, Telegram and email will appear here.</p><a class="bw-btn bw-btn--solid bw-btn--sm" href="autonomy.html">Start lead simulator</a></div></div>
+    </section>
+    <section class="panel state-box" aria-label="Error state">
+      <div class="panel-h"><h2>Error</h2></div>
+      <div class="center" role="alert"><div><span class="err">Couldn't sync with HubSpot</span><p>n8n webhook timed out at 14:15. Showing leads saved at 14:11. The agent keeps answering; CRM writes are queued.</p><button class="bw-btn bw-btn--outline bw-btn--sm" type="button">Retry now</button></div></div>
+    </section>
+  </div>
+</main>
+</body>
+</html>

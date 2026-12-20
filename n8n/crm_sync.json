@@ -1,0 +1,499 @@
+{
+ "id": "bwCrmSync0000001",
+ "name": "BW · CRM sync (HubSpot)",
+ "active": false,
+ "nodes": [
+  {
+   "parameters": {
+    "httpMethod": "POST",
+    "path": "bw-crm",
+    "responseMode": "responseNode",
+    "options": {}
+   },
+   "name": "Webhook",
+   "type": "n8n-nodes-base.webhook",
+   "typeVersion": 2,
+   "position": [
+    0,
+    0
+   ],
+   "webhookId": "bw-crm-sync"
+  },
+  {
+   "parameters": {
+    "jsCode": "// Проверка подписи: HMAC-SHA256(секрет, \"<время>.<payload_b64>\"), время не старше 5 минут.\nconst crypto = require('crypto');\nconst secret = $env.BW_WEBHOOK_SECRET || '';\nconst h = $json.headers || {};\nconst ts = String(h['x-bw-timestamp'] || '');\nconst sig = String(h['x-bw-signature'] || '');\nconst b64 = String(($json.body || {}).payload_b64 || '');\nconst fail = (why) => [{ json: { ok: false, why } }];\nif (!secret) return fail('n8n has no BW_WEBHOOK_SECRET');\nif (!/^\\d+$/.test(ts) || Math.abs(Date.now() / 1000 - Number(ts)) > 300) return fail('stale or missing timestamp');\nconst want = crypto.createHmac('sha256', secret).update(ts + '.' + b64).digest('hex');\nif (sig.length !== want.length || !crypto.timingSafeEqual(Buffer.from(sig), Buffer.from(want))) return fail('bad signature');\nconst p = JSON.parse(Buffer.from(b64, 'base64').toString('utf8'));\nconst base = ($env.HUBSPOT_API_BASE || 'https://api.hubapi.com').replace(/\\/$/, '');\nconst c = p.contact || {};\nconst props = Object.fromEntries(Object.entries(c).filter(([k]) => k !== 'email'));\nlet contact;\nif (p.contact_id) contact = { method: 'PATCH', url: `${base}/crm/v3/objects/contacts/${p.contact_id}`, body: { properties: c } };\nelse if (c.email) contact = { method: 'POST', url: `${base}/crm/v3/objects/contacts/batch/upsert`,\n  body: { inputs: [{ idProperty: 'email', id: c.email, properties: props }] } };\nelse contact = { method: 'POST', url: `${base}/crm/v3/objects/contacts`, body: { properties: c } };\nreturn [{ json: { ok: true, base, p, contact } }];"
+   },
+   "name": "Verify signature",
+   "type": "n8n-nodes-base.code",
+   "typeVersion": 2,
+   "position": [
+    220,
+    0
+   ]
+  },
+  {
+   "parameters": {
+    "conditions": {
+     "options": {
+      "caseSensitive": true,
+      "typeValidation": "loose",
+      "version": 2
+     },
+     "conditions": [
+      {
+       "id": "Signed?",
+       "leftValue": "={{ $json.ok }}",
+       "rightValue": "",
+       "operator": {
+        "type": "boolean",
+        "operation": "true",
+        "singleValue": true
+       }
+      }
+     ],
+     "combinator": "and"
+    },
+    "options": {}
+   },
+   "name": "Signed?",
+   "type": "n8n-nodes-base.if",
+   "typeVersion": 2.2,
+   "position": [
+    440,
+    0
+   ]
+  },
+  {
+   "parameters": {
+    "respondWith": "json",
+    "responseBody": "={{ JSON.stringify({ error: $json.why }) }}",
+    "options": {
+     "responseCode": 401
+    }
+   },
+   "name": "Reject 401",
+   "type": "n8n-nodes-base.respondToWebhook",
+   "typeVersion": 1.1,
+   "position": [
+    660,
+    180
+   ]
+  },
+  {
+   "parameters": {
+    "method": "={{ $json.contact.method }}",
+    "url": "={{ $json.contact.url }}",
+    "authentication": "predefinedCredentialType",
+    "nodeCredentialType": "hubspotAppToken",
+    "sendBody": true,
+    "specifyBody": "json",
+    "jsonBody": "={{ JSON.stringify($json.contact.body) }}",
+    "options": {
+     "timeout": 15000,
+     "response": {
+      "response": {
+       "neverError": true,
+       "fullResponse": true
+      }
+     }
+    }
+   },
+   "name": "Contact",
+   "type": "n8n-nodes-base.httpRequest",
+   "typeVersion": 4.2,
+   "position": [
+    660,
+    0
+   ],
+   "credentials": {
+    "hubspotAppToken": {
+     "id": "bwHubspotToken01",
+     "name": "HubSpot App Token (BW)"
+    }
+   }
+  },
+  {
+   "parameters": {
+    "jsCode": "// Ответ контакта: 404 = id устарел (контакт удалили в HubSpot) -> сообщаем приложению, оно создаст заново.\nconst s = $json.statusCode, r = $json.body || {};\nif (s === 404) return [{ json: { stale: 'contact' } }];\nif (s >= 400) throw new Error(`HubSpot contact ${s}: ${JSON.stringify(r).slice(0, 300)}`);\nconst contactId = String(r.id || (r.results && r.results[0] && r.results[0].id) || '');\nif (!contactId) throw new Error('HubSpot returned no contact id');\nconst { base, p } = $('Verify signature').first().json;\nconst deal = p.deal_id\n  ? { method: 'PATCH', url: `${base}/crm/v3/objects/deals/${p.deal_id}`, body: { properties: p.deal } }\n  : { method: 'POST', url: `${base}/crm/v3/objects/deals`, body: { properties: p.deal, associations: [\n      { to: { id: contactId }, types: [{ associationCategory: 'HUBSPOT_DEFINED', associationTypeId: 3 }] }] } };\nreturn [{ json: { contactId, deal } }];"
+   },
+   "name": "Plan deal",
+   "type": "n8n-nodes-base.code",
+   "typeVersion": 2,
+   "position": [
+    880,
+    0
+   ]
+  },
+  {
+   "parameters": {
+    "method": "={{ $json.deal.method }}",
+    "url": "={{ $json.deal.url }}",
+    "authentication": "predefinedCredentialType",
+    "nodeCredentialType": "hubspotAppToken",
+    "sendBody": true,
+    "specifyBody": "json",
+    "jsonBody": "={{ JSON.stringify($json.deal.body) }}",
+    "options": {
+     "timeout": 15000,
+     "response": {
+      "response": {
+       "neverError": true,
+       "fullResponse": true
+      }
+     }
+    }
+   },
+   "name": "Deal",
+   "type": "n8n-nodes-base.httpRequest",
+   "typeVersion": 4.2,
+   "position": [
+    1100,
+    0
+   ],
+   "credentials": {
+    "hubspotAppToken": {
+     "id": "bwHubspotToken01",
+     "name": "HubSpot App Token (BW)"
+    }
+   }
+  },
+  {
+   "parameters": {
+    "jsCode": "const s = $json.statusCode, r = $json.body || {};\nif (s === 404) return [{ json: { stale: 'deal' } }];\nif (s >= 400) throw new Error(`HubSpot deal ${s}: ${JSON.stringify(r).slice(0, 300)}`);\nconst dealId = String(r.id || '');\nif (!dealId) throw new Error('HubSpot returned no deal id');\nconst { base, p } = $('Verify signature').first().json;\nconst { contactId } = $('Plan deal').first().json;\nconst out = { contact_id: contactId, deal_id: dealId, note_id: null };\nif (!p.note) return [{ json: { out, note: null } }];\nconst note = { method: 'POST', url: `${base}/crm/v3/objects/notes`, body: {\n  properties: { hs_timestamp: new Date().toISOString(), hs_note_body: p.note },\n  associations: [\n    { to: { id: dealId }, types: [{ associationCategory: 'HUBSPOT_DEFINED', associationTypeId: 214 }] },\n    { to: { id: contactId }, types: [{ associationCategory: 'HUBSPOT_DEFINED', associationTypeId: 202 }] }] } };\nreturn [{ json: { out, note } }];"
+   },
+   "name": "Plan note",
+   "type": "n8n-nodes-base.code",
+   "typeVersion": 2,
+   "position": [
+    1320,
+    0
+   ]
+  },
+  {
+   "parameters": {
+    "conditions": {
+     "options": {
+      "caseSensitive": true,
+      "typeValidation": "loose",
+      "version": 2
+     },
+     "conditions": [
+      {
+       "id": "Note?",
+       "leftValue": "={{ !!$json.note }}",
+       "rightValue": "",
+       "operator": {
+        "type": "boolean",
+        "operation": "true",
+        "singleValue": true
+       }
+      }
+     ],
+     "combinator": "and"
+    },
+    "options": {}
+   },
+   "name": "Note?",
+   "type": "n8n-nodes-base.if",
+   "typeVersion": 2.2,
+   "position": [
+    1540,
+    0
+   ]
+  },
+  {
+   "parameters": {
+    "method": "={{ $json.note.method }}",
+    "url": "={{ $json.note.url }}",
+    "authentication": "predefinedCredentialType",
+    "nodeCredentialType": "hubspotAppToken",
+    "sendBody": true,
+    "specifyBody": "json",
+    "jsonBody": "={{ JSON.stringify($json.note.body) }}",
+    "options": {
+     "timeout": 15000
+    }
+   },
+   "name": "Note",
+   "type": "n8n-nodes-base.httpRequest",
+   "typeVersion": 4.2,
+   "position": [
+    1760,
+    -100
+   ],
+   "credentials": {
+    "hubspotAppToken": {
+     "id": "bwHubspotToken01",
+     "name": "HubSpot App Token (BW)"
+    }
+   }
+  },
+  {
+   "parameters": {
+    "respondWith": "json",
+    "responseBody": "={{ JSON.stringify(Object.assign({}, $('Plan note').first().json.out, { note_id: $json.id ? String($json.id) : null })) }}",
+    "options": {
+     "responseCode": 200
+    }
+   },
+   "name": "Reply with ids",
+   "type": "n8n-nodes-base.respondToWebhook",
+   "typeVersion": 1.1,
+   "position": [
+    1980,
+    0
+   ]
+  },
+  {
+   "parameters": {
+    "respondWith": "json",
+    "responseBody": "={{ JSON.stringify($json.out) }}",
+    "options": {
+     "responseCode": 200
+    }
+   },
+   "name": "Reply without note",
+   "type": "n8n-nodes-base.respondToWebhook",
+   "typeVersion": 1.1,
+   "position": [
+    1760,
+    120
+   ]
+  },
+  {
+   "parameters": {
+    "conditions": {
+     "options": {
+      "caseSensitive": true,
+      "typeValidation": "loose",
+      "version": 2
+     },
+     "conditions": [
+      {
+       "id": "Contact found?",
+       "leftValue": "={{ !$json.stale }}",
+       "rightValue": "",
+       "operator": {
+        "type": "boolean",
+        "operation": "true",
+        "singleValue": true
+       }
+      }
+     ],
+     "combinator": "and"
+    },
+    "options": {}
+   },
+   "name": "Contact found?",
+   "type": "n8n-nodes-base.if",
+   "typeVersion": 2.2,
+   "position": [
+    990,
+    0
+   ]
+  },
+  {
+   "parameters": {
+    "conditions": {
+     "options": {
+      "caseSensitive": true,
+      "typeValidation": "loose",
+      "version": 2
+     },
+     "conditions": [
+      {
+       "id": "Deal found?",
+       "leftValue": "={{ !$json.stale }}",
+       "rightValue": "",
+       "operator": {
+        "type": "boolean",
+        "operation": "true",
+        "singleValue": true
+       }
+      }
+     ],
+     "combinator": "and"
+    },
+    "options": {}
+   },
+   "name": "Deal found?",
+   "type": "n8n-nodes-base.if",
+   "typeVersion": 2.2,
+   "position": [
+    1430,
+    0
+   ]
+  },
+  {
+   "parameters": {
+    "respondWith": "json",
+    "responseBody": "={{ JSON.stringify({ error: 'stale_id', stale: $json.stale }) }}",
+    "options": {
+     "responseCode": 409
+    }
+   },
+   "name": "Stale id 409",
+   "type": "n8n-nodes-base.respondToWebhook",
+   "typeVersion": 1.1,
+   "position": [
+    1100,
+    260
+   ]
+  }
+ ],
+ "connections": {
+  "Webhook": {
+   "main": [
+    [
+     {
+      "node": "Verify signature",
+      "type": "main",
+      "index": 0
+     }
+    ]
+   ]
+  },
+  "Verify signature": {
+   "main": [
+    [
+     {
+      "node": "Signed?",
+      "type": "main",
+      "index": 0
+     }
+    ]
+   ]
+  },
+  "Signed?": {
+   "main": [
+    [
+     {
+      "node": "Contact",
+      "type": "main",
+      "index": 0
+     }
+    ],
+    [
+     {
+      "node": "Reject 401",
+      "type": "main",
+      "index": 0
+     }
+    ]
+   ]
+  },
+  "Contact": {
+   "main": [
+    [
+     {
+      "node": "Plan deal",
+      "type": "main",
+      "index": 0
+     }
+    ]
+   ]
+  },
+  "Plan deal": {
+   "main": [
+    [
+     {
+      "node": "Contact found?",
+      "type": "main",
+      "index": 0
+     }
+    ]
+   ]
+  },
+  "Deal": {
+   "main": [
+    [
+     {
+      "node": "Plan note",
+      "type": "main",
+      "index": 0
+     }
+    ]
+   ]
+  },
+  "Plan note": {
+   "main": [
+    [
+     {
+      "node": "Deal found?",
+      "type": "main",
+      "index": 0
+     }
+    ]
+   ]
+  },
+  "Note?": {
+   "main": [
+    [
+     {
+      "node": "Note",
+      "type": "main",
+      "index": 0
+     }
+    ],
+    [
+     {
+      "node": "Reply without note",
+      "type": "main",
+      "index": 0
+     }
+    ]
+   ]
+  },
+  "Note": {
+   "main": [
+    [
+     {
+      "node": "Reply with ids",
+      "type": "main",
+      "index": 0
+     }
+    ]
+   ]
+  },
+  "Contact found?": {
+   "main": [
+    [
+     {
+      "node": "Deal",
+      "type": "main",
+      "index": 0
+     }
+    ],
+    [
+     {
+      "node": "Stale id 409",
+      "type": "main",
+      "index": 0
+     }
+    ]
+   ]
+  },
+  "Deal found?": {
+   "main": [
+    [
+     {
+      "node": "Note?",
+      "type": "main",
+      "index": 0
+     }
+    ],
+    [
+     {
+      "node": "Stale id 409",
+      "type": "main",
+      "index": 0
+     }
+    ]
+   ]
+  }
+ },
+ "settings": {
+  "executionOrder": "v1"
+ },
+ "pinData": {}
+}

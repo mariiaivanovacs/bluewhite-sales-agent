@@ -1,0 +1,178 @@
+# ==============================================================================
+# BlueWhite Sales Agent - конфигурация одного агента (9 слоёв)
+# Демо для Blue White Agency (Рига, B2B growth marketing).
+# Значения = конфиг, не логика. Секретов здесь нет, только имена переменных окружения.
+# ==============================================================================
+
+agent_registry:
+  agent_id: "bluewhite_sales_agent_01"
+  persona: "Менеджер по входящим B2B-заявкам агентства BlueWhite: вежливый, конкретный, без давления"
+  professional_methodology: >
+    Квалификация по ICP агентства (сегменты A-F из docs/bluewhite_proposal_v2.md) +
+    BANT-lite: бюджет, роль, потребность, срок. Один уточняющий вопрос за ход.
+  context_and_memory_policy:
+    # Одна память на лида, общая для всех каналов
+    identity_key: "lead_id"                     # один лид = одна карточка, к ней привязаны каналы
+    channel_links: ["web_session_id", "telegram_user_id", "email_address"]
+    identity_merge: "verified_only"             # склеиваем каналы только по подтверждённой связке (см. ниже)
+    thread_model: "single_thread_per_lead"      # все сообщения из всех каналов в одной ленте по времени
+    memory_type: "full_recent_window_plus_rolling_summary"
+    recent_window_messages: 20
+    summary_refresh_every_messages: 10
+    lead_facts_store: "relational"              # ниша, рынок, бюджет, срок, роль, скоринг, этап
+    max_context_tokens: 12000
+    persistence: "postgres_plus_pgvector"
+  channel_continuity:
+    channels: ["web_widget", "telegram", "email"]
+    handoff_methods:
+      web_to_telegram: "deep link t.me/<bot>?start=<one_time_token>, токен живёт 15 минут"
+      web_to_email: "лид оставляет email -> письмо с кодом из 6 цифр -> подтверждение -> склейка"
+      email_to_telegram: "в письме ссылка с одноразовым токеном"
+      telegram_to_web: "ссылка на виджет с одноразовым токеном"
+    reply_channel_policy: "отвечаем в том канале, где лид написал последним"
+    long_content_policy: "предложение и длинные материалы уходят на email, в мессенджер короткая выжимка"
+    on_unverified_match: "не склеиваем, создаём отдельного лида и помечаем 'возможный дубль' для менеджера"
+  io_schemas:
+    expected_input: "сообщение лида {lead_id?, channel, text, attachments?, received_at}"
+    expected_output: "ответ {text, channel, language} + события {score_update?, stage_update?, tool_calls[], handoff?}"
+  tool_permissions:
+    allowed_tools:
+      - "kb_search"
+      - "lead_get"
+      - "lead_upsert_facts"
+      - "lead_score"
+      - "company_lookup_public"
+      - "crm_upsert_contact_deal"
+      - "crm_add_note"
+      - "calendar_free_slots"
+      - "calendar_book"
+      - "proposal_draft"
+      - "channel_send"
+      - "channel_handoff_link"
+      - "followup_schedule"
+      - "handoff_to_manager"
+      - "email_send_proposal"          # только через одобрение человека
+    restricted_tools:
+      - "discount_apply"
+      - "crm_delete"
+      - "send_to_unverified_address"
+      - "bulk_outreach"
+
+# ------------------------------------------------------------------------------
+# Layer 1: Foundation Model
+foundation_model:
+  provider: "openai"
+  model_id: "gpt-6.2-sol"                               # 2 $ / 10 $ за 1M, кэш входа 0.10 $
+  parameters: { reasoning_effort: "low", max_output_tokens: 1200 }  # у моделей с рассуждением нет temperature; тон задаёт промпт
+
+# Layer 2: Model Communication
+api_gateway:
+  endpoint: "https://api.openai.com/v1/responses"      # chat/completions не даёт инструменты вместе с рассуждением
+  api_key_env: "OPENAI_API_KEY"  # secret-scan:allow (только имя переменной)
+  store: false                                          # переписка лидов не хранится у OpenAI, история только у нас
+  timeout_ms: 60000
+  retry_policy: "exponential_backoff, 3 попытки, затем fallback-модель"
+  spend_limit_env: "LLM_DAILY_SPEND_LIMIT_USD"     # 2 $; плюс RATE_LIMIT_PER_IP_HOUR=30, RATE_LIMIT_PER_LEAD_DAY=60          # при превышении агент встаёт на паузу и зовёт менеджера
+
+# Layer 3: Agent Definition (System Prompt)
+agent_definition:
+  prompt_template_path: "prompts/sales_agent_system_v1.md"
+  dynamic_variables:
+    - "lead_summary"          # свёрнутая история по лиду из всех каналов
+    - "lead_facts"            # ниша, рынок, бюджет, срок, скоринг
+    - "current_channel"       # web_widget | telegram | email
+    - "language"              # ru | en, определяется по последнему сообщению
+    - "manager_on_shift"      # кому передавать
+    - "now_local_time"        # для слотов и тишины ночью
+
+# Layer 4: Knowledge Infrastructure (RAG)
+knowledge_infrastructure:
+  vector_store_provider: "pgvector"
+  namespace: "bluewhite_public_site_v1"     # только публичные страницы, цены, кейсы, FAQ агентства
+  sources: ["bluewhiteagency.com/ru", "bluewhiteagency.com/en", "docs/faq_curated.md"]
+  chunking: { size_tokens: 400, overlap_tokens: 60 }
+  retrieval_config: { top_k: 5, similarity_threshold: 0.38, faq_boost: 0.05 }  # порог подобран на text-embedding-3-small: docs/kb_calibration.md
+  answer_policy: "цены и обещания только из найденных кусков, иначе handoff_to_manager"
+  refresh: "вручную по команде + еженедельная проверка изменений сайта"
+
+# Layer 5: Integration Layer (MCP / Tools)
+integration_layer:
+  protocol: "mcp"
+  server: "bluewhite-mcp (Python), внешние системы вызываются через вебхуки n8n"
+  tools:
+    - { name: "kb_search",               description: "Поиск по базе знаний агентства, возвращает куски с URL источника." }
+    - { name: "lead_get",                description: "Карточка лида: факты, скоринг, этап, привязанные каналы, сводка истории." }
+    - { name: "lead_upsert_facts",       description: "Записать факты из разговора (ниша, рынок, бюджет, срок, роль)." }
+    - { name: "lead_score",              description: "Пересчитать скоринг 0-100 по правилам ICP, вернуть причины." }
+    - { name: "company_lookup_public",   description: "Прочитать публичный сайт компании лида и вернуть краткую справку." }
+    - { name: "crm_upsert_contact_deal", description: "Создать или обновить контакт и сделку в HubSpot (через n8n)." }
+    - { name: "crm_add_note",            description: "Добавить заметку к сделке в HubSpot: резюме разговора." }
+    - { name: "calendar_free_slots",     description: "Свободные слоты менеджера на 5 рабочих дней (Google Calendar через n8n)." }
+    - { name: "calendar_book",           description: "Забронировать слот и отправить приглашение лиду." }
+    - { name: "proposal_draft",          description: "Черновик предложения: объём, этапы, срок, диапазон цены по прайсу." }
+    - { name: "email_send_proposal",     description: "Отправить предложение лиду письмом (только после одобрения менеджера)." }
+    - { name: "channel_send",            description: "Отправить сообщение лиду в указанный канал." }
+    - { name: "channel_handoff_link",    description: "Создать одноразовую ссылку или код для перехода в другой канал." }
+    - { name: "followup_schedule",       description: "Запланировать повторное касание (24 ч, 72 ч), не больше 2 на лида." }
+    - { name: "handoff_to_manager",      description: "Передать лида человеку с причиной; уведомление в Telegram менеджера." }
+
+# Layer 6: Security Infrastructure
+security_infrastructure:
+  tenant_isolation: true                    # одна инсталляция = одно агентство
+  rbac:
+    roles:
+      guest:   { can: ["переписка в своём треде"] }
+      manager: { can: ["все лиды", "одобрение писем с ценой", "правка базы знаний (через одобрение)"] }
+      admin:   { can: ["настройки", "ключи", "аварийная пауза"] }
+    agent_acts_as: "guest-scoped: инструменты видят только текущего лида"
+  data_classification: "confidential_pii"   # имена, email, телефоны лидов
+  secrets: "только переменные окружения на сервере (.env), в репозитории нет"
+  staging_access: "Caddy basic auth, noindex, автоотключение через 14 дней"
+  data_retention_days: 30                   # демо-данные удаляются
+
+# Layer 7: Guardrails
+guardrails:
+  input_filters:
+    - { name: "prompt_injection_detector", action: "block_and_safe_reply" }
+    - { name: "pii_minimizer",             action: "mask_in_logs" }       # в логах маскируем email и телефоны
+    - { name: "length_limit_4000_chars",   action: "truncate_and_ask" }
+    - { name: "spam_vendor_jobseeker",     action: "route_to_polite_decline" }
+  output_filters:
+    - { name: "price_grounding_check",     action: "block_if_price_not_in_kb" }
+    - { name: "no_guarantees",             action: "rewrite" }            # «гарантируем N лидов» запрещено
+    - { name: "no_client_names_beyond_public_cases", action: "block" }
+    - { name: "language_match",            action: "rewrite" }
+    - { name: "channel_format",            action: "format" }              # коротко в мессенджере, полно в письме
+  tool_validation:
+    enforce_schema: true
+    require_human_in_loop_for: ["email_send_proposal"]   # discount_apply запрещён совсем (restricted)
+    rate_limits: { followup_schedule: "2 на лида", channel_send: "не чаще 1 в минуту на лида" }
+    quiet_hours: "22:00-08:00 по времени лида: инициативные сообщения не шлём"
+
+# Layer 8: Performance and Orchestration
+performance_orchestration:
+  prompt_cache: { enabled: true, scope: "автоматический кэш OpenAI: стабильные инструкции и инструменты идут первыми" }
+  semantic_cache: { enabled: true, scope: "только FAQ без персональных данных", similarity_threshold: 0.95, ttl_seconds: 86400 }
+  model_routing:
+    classifier_model: "gpt-6-luna"           # тип сообщения, язык, спам (0.10 $ / 0.50 $ за 1M)
+    primary_model: "gpt-6.2-sol"             # квалификация, ответы, предложение
+    fallback_model: "gpt-6-luna"             # дешевле, при сбое primary
+    route_rules:
+      - "faq_simple -> luna + cache"
+      - "qualification | objection | proposal -> sol"
+  background_jobs:
+    followups: "каждые 15 минут"
+    daily_digest: "09:00 по Риге, Telegram менеджеру"
+    weekly_kb_gaps: "понедельник 10:00, предложения в базу знаний на одобрение"
+
+# Layer 9: Observability
+observability:
+  tracing_provider: "своя таблица traces в Postgres + страница «Трасса» на стенде"
+  trace_fields: ["lead_id", "channel", "model", "route", "kb_chunks", "tool_calls", "filters_hit", "latency_ms", "cost_eur"]
+  evaluation_metrics:
+    - { metric: "сценарии_пройдено",              target: ">= 11 из 12",   how: "pytest + сценарии из docs, при каждом изменении" }
+    - { metric: "выдуманные_цены",                target: "0",              how: "price_grounding_check по всем ответам" }
+    - { metric: "склейка_каналов_верная",         target: "100% в тестах",  how: "тесты web->telegram->email на одном лиде" }
+    - { metric: "время_ответа_p95",               target: "< 6000 мс",      how: "latency_ms в трассе" }
+    - { metric: "цена_диалога",                   target: "< 0,05 €",       how: "cost_eur в трассе, среднее" }
+    - { metric: "передача_человеку_доля",         target: "10-30%",         how: "handoff в трассе; ниже = агент самоуверен, выше = бесполезен" }

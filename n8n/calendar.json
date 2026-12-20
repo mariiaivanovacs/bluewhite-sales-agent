@@ -1,0 +1,304 @@
+{
+ "id": "bwCalendar000001",
+ "name": "BW · Calendar (Cal.com)",
+ "active": false,
+ "nodes": [
+  {
+   "parameters": {
+    "httpMethod": "POST",
+    "path": "bw-calendar",
+    "responseMode": "responseNode",
+    "options": {}
+   },
+   "name": "Webhook",
+   "type": "n8n-nodes-base.webhook",
+   "typeVersion": 2,
+   "position": [
+    0,
+    0
+   ],
+   "webhookId": "bw-calendar"
+  },
+  {
+   "parameters": {
+    "jsCode": "// Проверка подписи: HMAC-SHA256(секрет, \"<время>.<payload_b64>\"), время не старше 5 минут.\nconst crypto = require('crypto');\nconst secret = $env.BW_WEBHOOK_SECRET || '';\nconst h = $json.headers || {};\nconst ts = String(h['x-bw-timestamp'] || '');\nconst sig = String(h['x-bw-signature'] || '');\nconst b64 = String(($json.body || {}).payload_b64 || '');\nconst fail = (why) => [{ json: { ok: false, why } }];\nif (!secret) return fail('n8n has no BW_WEBHOOK_SECRET');\nif (!/^\\d+$/.test(ts) || Math.abs(Date.now() / 1000 - Number(ts)) > 300) return fail('stale or missing timestamp');\nconst want = crypto.createHmac('sha256', secret).update(ts + '.' + b64).digest('hex');\nif (sig.length !== want.length || !crypto.timingSafeEqual(Buffer.from(sig), Buffer.from(want))) return fail('bad signature');\nconst p = JSON.parse(Buffer.from(b64, 'base64').toString('utf8'));\nconst base = ($env.CALCOM_API_BASE || 'https://api.cal.com').replace(/\\/$/, '');\nconst who = { username: String(p.username || ''), eventTypeSlug: String(p.eventTypeSlug || '') };\nlet req;\nif (p.action === 'slots') {\n  const qs = { ...who, start: String(p.start), end: String(p.end), timeZone: String(p.timeZone || 'Europe/Riga') };\n  const q = Object.entries(qs).map(([k, v]) => `${encodeURIComponent(k)}=${encodeURIComponent(v)}`).join('&');\n  req = { method: 'GET', url: `${base}/v2/slots?${q}`, version: '2024-09-04', body: {} };\n} else if (p.action === 'book') {\n  req = { method: 'POST', url: `${base}/v2/bookings`, version: '2024-08-13', body: {\n    start: p.start, attendee: p.attendee, ...who, bookingFieldsResponses: { notes: String(p.notes || '').slice(0, 500) } } };\n} else return fail('unknown action');\nreturn [{ json: { ok: true, action: p.action, req } }];"
+   },
+   "name": "Verify signature",
+   "type": "n8n-nodes-base.code",
+   "typeVersion": 2,
+   "position": [
+    220,
+    0
+   ]
+  },
+  {
+   "parameters": {
+    "conditions": {
+     "options": {
+      "caseSensitive": true,
+      "typeValidation": "loose",
+      "version": 2
+     },
+     "conditions": [
+      {
+       "id": "s",
+       "leftValue": "={{ $json.ok }}",
+       "rightValue": "",
+       "operator": {
+        "type": "boolean",
+        "operation": "true",
+        "singleValue": true
+       }
+      }
+     ],
+     "combinator": "and"
+    },
+    "options": {}
+   },
+   "name": "Signed?",
+   "type": "n8n-nodes-base.if",
+   "typeVersion": 2.2,
+   "position": [
+    440,
+    0
+   ]
+  },
+  {
+   "parameters": {
+    "respondWith": "json",
+    "responseBody": "={{ JSON.stringify({ error: $json.why }) }}",
+    "options": {
+     "responseCode": 401
+    }
+   },
+   "name": "Reject 401",
+   "type": "n8n-nodes-base.respondToWebhook",
+   "typeVersion": 1.1,
+   "position": [
+    660,
+    180
+   ]
+  },
+  {
+   "parameters": {
+    "jsCode": "// Ответ Cal.com -> короткий ответ приложению. Занятое время -> 409, остальное -> ошибка.\nconst s = $json.statusCode, r = $json.body || {};\nconst { action } = $('Verify signature').first().json;\nif (s >= 400) {\n  const msg = JSON.stringify(r).slice(0, 300);\n  if (action === 'book' && s < 500 && /availab|already|booked|conflict|slot/i.test(msg))\n    return [{ json: { code: 409, out: { error: 'slot_taken', message: msg } } }];\n  throw new Error(`Cal.com ${action} ${s}: ${msg}`);\n}\nif (action === 'slots') {\n  const slots = Object.values(r.data || {}).flat().map(x => x.start).filter(Boolean);\n  return [{ json: { code: 200, out: { slots } } }];\n}\nconst d = r.data || {};\nreturn [{ json: { code: 200, out: { uid: d.uid, start: d.start, meeting_url: d.meetingUrl || d.location || null } } }];"
+   },
+   "name": "Shape answer",
+   "type": "n8n-nodes-base.code",
+   "typeVersion": 2,
+   "position": [
+    1100,
+    0
+   ]
+  },
+  {
+   "parameters": {
+    "respondWith": "json",
+    "responseBody": "={{ JSON.stringify($json.out) }}",
+    "options": {
+     "responseCode": "={{ $json.code }}"
+    }
+   },
+   "name": "Reply",
+   "type": "n8n-nodes-base.respondToWebhook",
+   "typeVersion": 1.1,
+   "position": [
+    1320,
+    0
+   ]
+  },
+  {
+   "parameters": {
+    "conditions": {
+     "options": {
+      "caseSensitive": true,
+      "typeValidation": "loose",
+      "version": 2
+     },
+     "conditions": [
+      {
+       "id": "b",
+       "leftValue": "={{ $json.action }}",
+       "rightValue": "book",
+       "operator": {
+        "type": "string",
+        "operation": "equals"
+       }
+      }
+     ],
+     "combinator": "and"
+    },
+    "options": {}
+   },
+   "name": "Book?",
+   "type": "n8n-nodes-base.if",
+   "typeVersion": 2.2,
+   "position": [
+    660,
+    0
+   ]
+  },
+  {
+   "parameters": {
+    "method": "GET",
+    "url": "={{ $json.req.url }}",
+    "sendHeaders": true,
+    "headerParameters": {
+     "parameters": [
+      {
+       "name": "cal-api-version",
+       "value": "={{ $json.req.version }}"
+      }
+     ]
+    },
+    "options": {
+     "timeout": 20000,
+     "response": {
+      "response": {
+       "neverError": true,
+       "fullResponse": true
+      }
+     }
+    }
+   },
+   "name": "Cal.com slots",
+   "type": "n8n-nodes-base.httpRequest",
+   "typeVersion": 4.2,
+   "position": [
+    880,
+    0
+   ]
+  },
+  {
+   "parameters": {
+    "method": "POST",
+    "url": "={{ $json.req.url }}",
+    "sendHeaders": true,
+    "headerParameters": {
+     "parameters": [
+      {
+       "name": "cal-api-version",
+       "value": "={{ $json.req.version }}"
+      }
+     ]
+    },
+    "sendBody": true,
+    "specifyBody": "json",
+    "jsonBody": "={{ JSON.stringify($json.req.body) }}",
+    "options": {
+     "timeout": 20000,
+     "response": {
+      "response": {
+       "neverError": true,
+       "fullResponse": true
+      }
+     }
+    }
+   },
+   "name": "Cal.com book",
+   "type": "n8n-nodes-base.httpRequest",
+   "typeVersion": 4.2,
+   "position": [
+    880,
+    -160
+   ]
+  }
+ ],
+ "connections": {
+  "Webhook": {
+   "main": [
+    [
+     {
+      "node": "Verify signature",
+      "type": "main",
+      "index": 0
+     }
+    ]
+   ]
+  },
+  "Verify signature": {
+   "main": [
+    [
+     {
+      "node": "Signed?",
+      "type": "main",
+      "index": 0
+     }
+    ]
+   ]
+  },
+  "Signed?": {
+   "main": [
+    [
+     {
+      "node": "Book?",
+      "type": "main",
+      "index": 0
+     }
+    ],
+    [
+     {
+      "node": "Reject 401",
+      "type": "main",
+      "index": 0
+     }
+    ]
+   ]
+  },
+  "Shape answer": {
+   "main": [
+    [
+     {
+      "node": "Reply",
+      "type": "main",
+      "index": 0
+     }
+    ]
+   ]
+  },
+  "Book?": {
+   "main": [
+    [
+     {
+      "node": "Cal.com book",
+      "type": "main",
+      "index": 0
+     }
+    ],
+    [
+     {
+      "node": "Cal.com slots",
+      "type": "main",
+      "index": 0
+     }
+    ]
+   ]
+  },
+  "Cal.com book": {
+   "main": [
+    [
+     {
+      "node": "Shape answer",
+      "type": "main",
+      "index": 0
+     }
+    ]
+   ]
+  },
+  "Cal.com slots": {
+   "main": [
+    [
+     {
+      "node": "Shape answer",
+      "type": "main",
+      "index": 0
+     }
+    ]
+   ]
+  }
+ },
+ "settings": {
+  "executionOrder": "v1"
+ },
+ "pinData": {}
+}

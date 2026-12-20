@@ -1,0 +1,74 @@
+# Каталог услуг для предложений. Цены = цены с сайта bluewhiteagency.com (тест сверяет каждую с базой знаний).
+# price_eur — нижняя граница («от»), unit: month | once. Сроки и этапы — типовые, менеджер правит перед отправкой.
+linkedin_outreach:
+  name: {ru: "LinkedIn Outreach под ключ", en: "LinkedIn Outreach, done for you"}
+  price_eur: 1200
+  unit: month
+  source: https://bluewhiteagency.com/ru/b2b-lead-generation/linkedin-outreach/
+  stages:
+    ru: ["Стратегическая сессия: сегменты, портрет клиента, оффер", "Подготовка профиля и сценариев сообщений", "Запуск кампаний и еженедельные отчёты"]
+    en: ["Strategy session: segments, ideal client, offer", "Sender profile and message scripts", "Campaign launch and weekly reports"]
+  setup_weeks: 2
+cold_email:
+  name: {ru: "Cold Email Outreach", en: "Cold Email Outreach"}
+  price_eur: 1200
+  unit: month
+  source: https://bluewhiteagency.com/ru/b2b-lead-generation/
+  stages:
+    ru: ["Сбор и проверка базы контактов", "Домены, прогрев, цепочки писем", "Рассылка, A/B-тесты и отчёты"]
+    en: ["Contact base research and verification", "Domains, warm-up, email sequences", "Sending, A/B tests and reports"]
+  setup_weeks: 2
+linkedin_email:
+  name: {ru: "LinkedIn + Email (связка каналов)", en: "LinkedIn + Email combined"}
+  price_eur: 1900
+  unit: month
+  source: https://bluewhiteagency.com/ru/b2b-lead-generation/
+  stages:
+    ru: ["Стратегия и единая последовательность касаний", "Подготовка профиля, доменов и базы", "Запуск обоих каналов и отчёты"]
+    en: ["Strategy and one touch sequence", "Profile, domains and contact base", "Both channels live, weekly reports"]
+  setup_weeks: 3
+ai_sdr:
+  name: {ru: "AI SDR (собственная AI-система продаж)", en: "AI SDR (your own AI sales system)"}
+  price_eur: 2500
+  unit: once
+  source: https://bluewhiteagency.com/ru/b2b-lead-generation/
+  stages:
+    ru: ["Разбор процесса продаж", "Настройка системы под ваш рынок", "Запуск и передача команде"]
+    en: ["Sales process review", "System set up for your market", "Launch and hand-over to your team"]
+  setup_weeks: 4
+ai_search:
+  name: {ru: "Оптимизация под AI-поиск (GEO)", en: "AI search optimisation (GEO)"}
+  price_eur: 900
+  unit: month
+  source: https://bluewhiteagency.com/ru/ai-search-optimization/
+  stages:
+    ru: ["Аудит видимости в AI-поиске", "План контента и правок сайта", "Ежемесячная работа и отчёт"]
+    en: ["AI search visibility audit", "Content and site plan", "Monthly work and report"]
+  setup_weeks: 2
+seo_audit:
+  name: {ru: "SEO-аудит сайта", en: "Website SEO audit"}
+  price_eur: 350
+  unit: once
+  source: https://bluewhiteagency.com/ru/seo/
+  stages:
+    ru: ["Техническая проверка сайта", "Отчёт с ошибками и планом исправлений"]
+    en: ["Technical website check", "Report with issues and a fix plan"]
+  setup_weeks: 1
+seo:
+  name: {ru: "SEO-продвижение", en: "SEO promotion"}
+  price_eur: 1000
+  unit: month
+  source: https://bluewhiteagency.com/ru/seo/
+  stages:
+    ru: ["Аудит и семантика", "Правки сайта и контент", "Ежемесячный отчёт"]
+    en: ["Audit and keywords", "Site fixes and content", "Monthly report"]
+  setup_weeks: 2
+website:
+  name: {ru: "Многостраничный сайт под ключ", en: "Multi-page website, turnkey"}
+  price_eur: 550
+  unit: once
+  source: https://bluewhiteagency.com/ru/web/
+  stages:
+    ru: ["Структура и концепция", "Дизайн и тексты", "Сборка, формы заявок, запуск"]
+    en: ["Structure and concept", "Design and copy", "Build, lead forms, launch"]
+  setup_weeks: 3

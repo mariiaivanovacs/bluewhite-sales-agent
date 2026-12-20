@@ -1,0 +1,274 @@
+"""Слайс 8: встреча через Cal.com. Номера в именах = номера случаев в docs/calendar.md."""
+
+import json
+from datetime import UTC, datetime, timedelta
+from zoneinfo import ZoneInfo
+
+import pytest
+
+from app import crm, identity, integrations, meetings, stages, tools
+from app.db import session
+from tests.fakes import calls, fcall, message, triage
+from tests.test_agent import facts, run
+
+RIGA = ZoneInfo("Europe/Riga")
+# понедельник 21 декабря 2026, 08:00 по Риге
+MON_8 = datetime(2026, 12, 21, 8, 0, tzinfo=RIGA).astimezone(UTC)
+
+
+@pytest.fixture(autouse=True)
+def _cal():
+    c = integrations.get("calendar")
+    c.calls.clear()
+    c.bookings.clear()
+    c.taken.clear()
+    c.fail_next = 0
+    integrations.get("messenger").calls.clear()
+    return c
+
+
+def lead(ext="sess-meet-000000000001", email=None, **f):
+    with session() as db:
+        lid = identity.resolve_lead(db, "web", ext).id
+        for k, v in f.items():
+            identity.set_fact(db, lid, k, str(v))
+        if email:
+            identity._link_proven(db, identity._active(db, lid), "email", email, reason="test")
+    return lid
+
+
+def at(day, hh, mm=0):
+    return datetime(2026, 12, day, hh, mm, tzinfo=RIGA).astimezone(UTC)
+
+
+# ---------------------------------------------------------------- выбор слотов (чистые правила)
+
+def test_case5_three_slots_on_different_days_not_too_soon():
+    starts = [at(d, h, m) for d in (21, 22, 23, 24) for h in range(9, 17) for m in (0, 30)]
+    got = meetings.pick(starts, "Europe/Riga", MON_8 + timedelta(hours=1))   # сейчас 9:00
+    assert len(got) == 3
+    assert len({g.astimezone(RIGA).date() for g in got}) == 3
+    assert got[0] >= MON_8 + timedelta(hours=3)                              # не раньше чем через 2 часа
+    assert [g.astimezone(RIGA).hour for g in got] == [11, 14, 11]            # утро-день-утро
+
+
+def test_case6_one_day_gives_start_middle_end():
+    starts = [at(22, h) for h in range(9, 17)]
+    got = meetings.pick(starts, "Europe/Riga", MON_8, one_day=True)
+    assert [g.astimezone(RIGA).hour for g in got] == [9, 13, 16]
+
+
+def test_case5_few_free_days_still_spread():
+    starts = [at(22, h) for h in range(9, 17)]
+    got = meetings.pick(starts, "Europe/Riga", MON_8)
+    assert len(got) == 3 and min(abs((a - b).total_seconds()) for a in got for b in got if a != b) >= 3 * 3600
+
+
+@pytest.mark.parametrize("tz,want", [("Europe/Berlin", "Europe/Berlin"), ("Berlin", None), ("Mars/Base", None),
+                                     ("", None), (None, None)])
+def test_case4_only_real_time_zones_are_kept(tz, want):
+    assert meetings.valid_tz(tz) == want
+
+
+def test_case3_labels_say_whose_time():
+    assert meetings.label(at(22, 15), "Europe/Riga", "ru") == "вт, 22 дек, 15:00 (по Риге)"
+    assert meetings.label(at(22, 15), "Europe/Berlin", "en") == "Tue 22 Dec, 14:00 (Berlin time)"
+
+
+# ---------------------------------------------------------------- предложение и бронь
+
+def test_case3_unknown_tz_is_riga_and_slots_are_remembered(_cal):
+    lid = lead()
+    out = meetings.offer(lid, lang="ru", now=MON_8)
+    assert out["timezone"] == "Europe/Riga" and out["timezone_assumed"] is True
+    assert len(out["slots"]) == 3 and "по Риге" in out["slots"][0]["label"]
+    assert "Riga time" in out["next"]
+    assert len(json.loads(facts(lid)["offered_slots"])) == 3
+
+
+def test_case4_lead_tz_is_used(_cal):
+    lid = lead(timezone="Europe/Berlin")
+    out = meetings.offer(lid, lang="en", now=MON_8)
+    assert out["timezone_assumed"] is False and "Berlin time" in out["slots"][0]["label"]
+    assert _cal.calls[-1][1]["tz"] == "Europe/Berlin"
+
+
+def test_case6_full_day_falls_back_to_other_days(_cal):
+    lid = lead()
+    _cal.taken |= {at(23, 9).isoformat() for _ in [0]} | {(at(23, 9) + timedelta(minutes=30 * i)).isoformat()
+                                                          for i in range(16)}
+    out = meetings.offer(lid, day="2026-12-23", lang="ru", now=MON_8)
+    assert out["slots"] and "nearest other times" in out["next"]
+    assert all("23 дек" not in s["label"] for s in out["slots"])
+
+
+def test_case8_no_verified_email_means_no_booking(_cal):
+    lid = lead(claimed_email="someone@else.example")
+    meetings.offer(lid, now=MON_8)
+    with pytest.raises(meetings.MeetingDenied, match="need_verified_email"):
+        meetings.book(lid, "1", now=MON_8)
+    assert not _cal.bookings
+
+
+def test_case7_only_offered_slot_ids(_cal):
+    lid = lead(email="ceo@pumps.example")
+    meetings.offer(lid, now=MON_8)
+    with pytest.raises(meetings.MeetingDenied, match="pick one of the slot ids"):
+        meetings.book(lid, "7", now=MON_8)
+
+
+def test_booking_happy_path_then_case10_11(_cal):
+    lid = lead(email="ceo@pumps.example", company="Pumps", score=80)
+    offered = meetings.offer(lid, lang="ru", now=MON_8)
+    out = meetings.book(lid, "2", lang="ru", now=MON_8)
+    assert out["booked"] and out["label"] == offered["slots"][1]["label"]
+    assert out["invitation_sent_to"] == "ce***@pumps.example"
+    b = _cal.calls[-1][1]
+    assert b["email"] == "ceo@pumps.example" and b["lang"] == "ru" and b["start"].endswith("Z")
+    assert "BW lead #" in b["notes"]
+    f = facts(lid)
+    assert f["stage"] == "booked" and f["meeting_uid"].startswith("mock-booking-") and f["offered_slots"] == "[]"
+    assert any("Встреча назначена" in c[1]["text"] for c in integrations.get("messenger").calls)
+    # 11: повтор того же вызова — та же встреча; 10: другое время — отказ, второй брони нет
+    with session() as db:
+        identity.set_fact(db, lid, "offered_slots", json.dumps([{"id": "2", "start": f["meeting_at"]},
+                                                                {"id": "3", "start": at(24, 11).isoformat()}]))
+    assert meetings.book(lid, "2", now=MON_8)["already"] is True
+    with pytest.raises(meetings.MeetingDenied, match="already booked"):
+        meetings.book(lid, "3", now=MON_8)
+    assert len(_cal.bookings) == 1
+    assert meetings.offer(lid, now=MON_8)["already_booked"]
+
+
+def test_case9_slot_taken_gives_fresh_slots(_cal):
+    lid = lead(email="ceo@pumps.example")
+    first = meetings.offer(lid, now=MON_8)
+    _cal.taken.add(json.loads(facts(lid)["offered_slots"])[0]["start"])
+    out = meetings.book(lid, "1", now=MON_8)
+    assert out["booked"] is False and out["reason"] == "slot_taken" and len(out["slots"]) == 3
+    assert out["slots"][0]["label"] != first["slots"][0]["label"]
+    assert "meeting_at" not in facts(lid)
+
+
+def test_case13_calendar_down_tells_model_and_manager(_cal):
+    lid = lead()
+    _cal.fail_next = 1
+    with pytest.raises(tools.ToolDenied, match="calendar_unavailable"):
+        tools.calendar_free_slots(lid)
+    assert any("Календарь недоступен" in c[1]["text"] for c in integrations.get("messenger").calls)
+
+
+def test_case16_noise_gets_no_meeting(_cal):
+    lid = lead(lead_type="vendor_spam")
+    with pytest.raises(meetings.MeetingDenied):
+        meetings.offer(lid, now=MON_8)
+
+
+def test_case14_after_booking_stage_and_crm(_cal):
+    lid = lead(email="ceo@pumps.example", company="Pumps", score=80)
+    meetings.offer(lid)
+    meetings.book(lid, "1")
+    assert stages.plan(facts(lid), "wants_call", 9).stage == "booked"
+    assert stages.plan(facts(lid), "wants_call", 9).may_offer_call is False
+    crm_mock = integrations.get("crm")
+    crm.sync_lead(lid)
+    p = crm_mock.calls[-1][1]["payload"]
+    assert p["deal"]["dealstage"] == "appointmentscheduled" and "Meeting booked via Cal.com" in p["note"]
+
+
+# ---------------------------------------------------------------- через агента (живой ход с поддельной моделью)
+
+QUAL = {"niche": "насосы", "market": "Германия", "budget_eur_month": "2000", "role": "owner", "score": "80"}
+
+
+def test_case1_calendar_blocked_when_not_ready(_cal):
+    lead(ext="sess-meet-notready-0001", **QUAL)
+    _r, fake = run("Мы пока просто присматриваемся, не раньше весны", [
+        triage("ru", signal="not_ready"), calls(fcall("calendar_free_slots", {})),
+        message("Понимаю. Цены: от 1 200 € в месяц. Чем занимаетесь?")], ext="sess-meet-notready-0001")
+    assert not _cal.calls
+    outs = [i for c in fake.calls for i in c.get("input", []) if isinstance(i, dict)
+            and i.get("type") == "function_call_output"]
+    assert any("denied" in o["output"] for o in outs)
+
+
+def test_case2_answering_offer_opens_calendar_and_reply_may_list_times(_cal):
+    lid = lead(ext="sess-meet-answer-00001", **QUAL, call_offered_turn="0")
+    r, _fake = run("давайте во вторник", [
+        triage("ru"), calls(fcall("calendar_free_slots", {"day": "2026-12-29"})),
+        message("Есть время во вторник:\n- вт, 29 дек, 09:00 (по Риге)\nКакое подходит?")],
+        ext="sess-meet-answer-00001")
+    assert _cal.calls and r.route == "agent" and "pushy_call" not in r.filters
+    assert json.loads(facts(lid)["offered_slots"])
+    assert r.slots and all(s["label"] and s["id"] for s in r.slots)       # кнопки под ответом в виджете
+
+
+def test_case7_new_search_keeps_earlier_offer_ids(_cal):
+    lid = lead(email="ceo@pumps.example")
+    first = meetings.offer(lid, now=MON_8)
+    meetings.offer(lid, day="2026-12-24", now=MON_8)
+    ids = [s["id"] for s in json.loads(facts(lid)["offered_slots"])]
+    assert ids[:3] == ["1", "2", "3"] and len(ids) == len(set(ids)) > 3
+    out = meetings.book(lid, "2", now=MON_8)
+    assert out["label"] == first["slots"][1]["label"]
+
+
+def test_case6_named_time_comes_first_if_free(_cal):
+    lid = lead(timezone="Europe/Berlin")
+    out = meetings.offer(lid, day="2026-12-22", time="14:00", lang="en", now=MON_8)
+    assert out["slots"][0]["label"] == "Tue 22 Dec, 14:00 (Berlin time)"
+
+
+def test_case7_next_turn_sees_offered_slot_ids(_cal):
+    from app import agent
+    lid = lead(email="ceo@pumps.example")
+    meetings.offer(lid, lang="ru", now=datetime.now(UTC))
+    note = agent._context_note("web", "ru", facts(lid))["content"]
+    assert "offered_call_slots" in note and '"slot_id": "1"' in note
+
+
+# ---------------------------------------------------------------- панель: календарь и воронка
+
+def test_admin_calendar_shows_booked_meeting_and_free_time(_cal):
+    from fastapi.testclient import TestClient
+
+    from app.main import app
+    lid = lead(ext="sess-meet-admin-000001", email="ceo@pumps.example", company="Pumps", score=80)
+    meetings.offer(lid)
+    meetings.book(lid, "1")
+    at = datetime.fromisoformat(facts(lid)["meeting_at"])
+    d = TestClient(app).get("/api/admin/calendar", params={"start": at.date().isoformat()}).json()
+    m = next(x for x in d["meetings"] if x["lead_id"] == lid)
+    assert m["who"] == "Pumps" and m["time"] == at.astimezone(RIGA).strftime("%H:%M")
+    assert m["time"] not in d["free"].get(m["day"], [])          # занятое время не показано свободным
+    assert any(x["lead_id"] == lid for x in d["upcoming"])
+
+
+def test_admin_crm_pipeline_columns(_cal):
+    from fastapi.testclient import TestClient
+
+    from app.main import app
+    hot = lead(ext="sess-meet-crm-0000001", email="a@hot.example", company="HotCo", score=80,
+               budget_eur_month=2000)
+    lead(ext="sess-meet-crm-0000002", company="ColdCo", score=10)
+    lead(ext="sess-meet-crm-0000003", company="Spam", score=0, lead_type="vendor_spam")
+    crm.sync_lead(hot)
+    d = TestClient(app).get("/api/admin/crm").json()
+    cols = {c["key"]: c["deals"] for c in d["columns"]}
+    deal = next(x for x in cols["qualifiedtobuy"] if x["lead_id"] == hot)
+    assert deal["amount"] == "2000" and deal["priority"] == "high" and deal["contact"]["email"] == "a@hot.example"
+    names = [x["dealname"] for c in cols.values() for x in c]
+    assert not any("ColdCo" in n or "Spam" in n for n in names)
+    assert d["kept_out"].get("score below threshold") and d["kept_out"].get("spam / job seekers")
+
+
+def test_widget_history_keeps_slot_buttons_and_meeting_card(_cal):
+    from fastapi.testclient import TestClient
+
+    from app.agent import Reply, _save_reply
+    from app.main import app
+    lid = lead(ext="sess-meet-hist-000001")
+    _save_reply(lid, "web", Reply("Выберите время ниже", lid, slots=[{"id": "1", "label": "вт, 22 дек, 14:00"}]))
+    _save_reply(lid, "web", Reply("Готово", lid, meeting={"label": "вт, 22 дек, 14:00", "url": None}))
+    msgs = TestClient(app).get("/api/history", params={"session_id": "sess-meet-hist-000001"}).json()["messages"]
+    assert msgs[-2]["slots"][0]["label"] == "вт, 22 дек, 14:00" and msgs[-1]["meeting"]["label"]

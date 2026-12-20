@@ -1,0 +1,75 @@
+name: bluewhite
+services:
+  db:
+    image: pgvector/pgvector:pg16
+    environment:
+      POSTGRES_USER: bw
+      POSTGRES_DB: bw
+      POSTGRES_PASSWORD: ${DB_PASSWORD:-bw}
+    ports: ["127.0.0.1:5442:5432"]
+    volumes: [db:/var/lib/postgresql/data]
+    healthcheck:
+      test: ["CMD", "pg_isready", "-U", "bw", "-d", "bw"]
+      interval: 3s
+      retries: 20
+  n8n:
+    image: docker.n8n.io/n8nio/n8n:2.50.16
+    ports: ["127.0.0.1:5679:5678"]
+    environment:
+      N8N_ENCRYPTION_KEY: ${N8N_ENCRYPTION_KEY:-local-dev-only-change-me}
+      N8N_DIAGNOSTICS_ENABLED: "false"
+      GENERIC_TIMEZONE: Europe/Riga
+      TZ: Europe/Riga
+      # сценарий CRM: подпись запросов от api и адрес HubSpot (локально можно подставить поддельный)
+      BW_WEBHOOK_SECRET: ${N8N_WEBHOOK_SECRET:-local-dev-only-change-me}
+      HUBSPOT_API_BASE: ${HUBSPOT_API_BASE:-https://api.hubapi.com}
+      N8N_BLOCK_ENV_ACCESS_IN_NODE: "false"
+      NODE_FUNCTION_ALLOW_BUILTIN: crypto
+    volumes: [n8n:/home/node/.n8n, ./n8n:/workflows:ro]
+  fake-hubspot:
+    build: .
+    command: ["uv", "run", "--no-dev", "uvicorn", "scripts.fake_hubspot:app", "--host", "0.0.0.0", "--port", "8170"]
+    profiles: ["dev"]   # только для локальной проверки: docker compose --profile dev up -d fake-hubspot
+    ports: ["127.0.0.1:8170:8170"]
+  api:
+    build: .
+    env_file:
+      - path: .env
+        required: false
+    environment:
+      DATABASE_URL: postgresql+psycopg://bw:${DB_PASSWORD:-bw}@db:5432/bw
+      N8N_WEBHOOK_SECRET: ${N8N_WEBHOOK_SECRET:-local-dev-only-change-me}
+      CRM_MODE: ${CRM_MODE:-mock}
+      CALENDAR_MODE: ${CALENDAR_MODE:-mock}
+      MESSENGER_MODE: ${MESSENGER_MODE:-mock}
+    ports: ["127.0.0.1:8160:8160"]
+    depends_on:
+      db: { condition: service_healthy }
+  bot:
+    build: .
+    command: ["uv", "run", "--no-dev", "python", "-m", "channels.telegram"]
+    env_file:
+      - path: .env
+        required: false
+    environment:
+      DATABASE_URL: postgresql+psycopg://bw:${DB_PASSWORD:-bw}@db:5432/bw
+      N8N_WEBHOOK_SECRET: ${N8N_WEBHOOK_SECRET:-local-dev-only-change-me}
+      CRM_MODE: ${CRM_MODE:-mock}
+      CALENDAR_MODE: ${CALENDAR_MODE:-mock}
+      MESSENGER_MODE: ${MESSENGER_MODE:-mock}
+    restart: unless-stopped
+    depends_on:
+      db: { condition: service_healthy }
+  mail:
+    build: .
+    command: ["uv", "run", "--no-dev", "python", "-m", "channels.email"]
+    profiles: ["mail"]   # запускается, когда есть демо-ящик: docker compose --profile mail up -d
+    env_file:
+      - path: .env
+        required: false
+    environment:
+      DATABASE_URL: postgresql+psycopg://bw:${DB_PASSWORD:-bw}@db:5432/bw
+    restart: unless-stopped
+    depends_on:
+      db: { condition: service_healthy }
+volumes: { db: {}, n8n: {} }

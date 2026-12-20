@@ -1,0 +1,111 @@
+import re
+from datetime import timedelta
+from typing import Annotated
+
+from fastapi import Depends, FastAPI, HTTPException, Request, Response
+from fastapi.responses import FileResponse
+from fastapi.staticfiles import StaticFiles
+from pydantic import BaseModel, Field
+from sqlalchemy import text
+
+from app import admin, agent, identity, tools
+from app.db import session
+from app.llm import spent_today
+from app.ratelimit import hit
+from app.settings import ROOT, get_settings
+
+app = FastAPI(title="BlueWhite Sales Agent")
+WEB = ROOT / "web"
+SID = re.compile(r"^[A-Za-z0-9_-]{16,64}$")
+app.include_router(admin.router)
+app.mount("/static", StaticFiles(directory=ROOT / "design"), name="static")
+
+
+@app.get("/health")
+def health():
+    st = get_settings()
+    with session() as db:
+        db.execute(text("select 1"))
+    return {"ok": True, "integrations": st.integrations_mode, "spent_today_usd": round(spent_today(), 4),
+            "daily_limit_usd": st.llm_daily_spend_limit_usd, "paused": st.agent_paused}
+
+
+# ---------------------------------------------------------------- веб-виджет
+
+class ChatIn(BaseModel):
+    session_id: str = Field(min_length=16, max_length=64)
+    text: str = Field(max_length=20000)
+
+
+def _sid(v: str) -> str:
+    if not SID.match(v):
+        raise HTTPException(422, "bad session_id")
+    return v
+
+
+def _ip(req: Request) -> str | None:
+    # за Caddy реальный адрес в X-Forwarded-For; доверяем заголовку только от локального прокси
+    host = req.client.host if req.client else None
+    if host in ("127.0.0.1", "::1") or (host or "").startswith("172."):
+        fwd = req.headers.get("x-forwarded-for")
+        if fwd:
+            return fwd.split(",")[0].strip()
+    return host
+
+
+@app.post("/api/chat")
+def chat(body: ChatIn, req: Request, resp: Response):
+    r = agent.handle("web", _sid(body.session_id), body.text, ip=_ip(req))
+    resp.headers["X-Request-ID"] = r.request_id or ""
+    return {"reply": r.text, "lang": r.lang, "sources": r.sources, "request_id": r.request_id,
+            "slots": r.slots, "meeting": r.meeting}
+
+
+class HandoffIn(BaseModel):
+    session_id: str
+
+
+@app.post("/api/handoff/telegram")
+def handoff_telegram(body: HandoffIn):
+    """Одноразовая ссылка t.me/<бот>?start=<токен>: тот же разговор продолжится в Telegram."""
+    sid = _sid(body.session_id)
+    with session() as db:
+        lead = identity.find_lead(db, "web", sid)
+    if not lead:
+        raise HTTPException(404, "no conversation yet")
+    if not hit(f"handoff:{lead.id}", 5, timedelta(minutes=10)):
+        raise HTTPException(429, "too many links")
+    try:
+        out = tools.channel_handoff_link(lead.id, "telegram")
+    except tools.ToolDenied as e:
+        raise HTTPException(503, str(e)) from e
+    return out
+
+
+@app.get("/api/history")
+def history(session_id: str):
+    with session() as db:
+        lead = identity.find_lead(db, "web", _sid(session_id))
+        if not lead:
+            return {"messages": []}
+        return {"messages": [{"direction": m.direction, "channel": m.channel, "text": m.text,
+                              "at": m.created_at.isoformat(), "slots": (m.meta or {}).get("slots") or [],
+                              "meeting": (m.meta or {}).get("meeting")}
+                             for m in identity.thread(db, lead.id, last=50)
+                             if (m.meta or {}).get("route") != "proposal"]}  # письмо целиком в почте, в чате выжимка
+
+
+@app.get("/widget.js")
+def widget_js():
+    return FileResponse(WEB / "widget.js", media_type="application/javascript",
+                        headers={"Cache-Control": "no-cache"})
+
+
+@app.get("/console")
+def console(_: Annotated[str, Depends(admin.require_manager)]):
+    return FileResponse(WEB / "console.html", headers={"X-Robots-Tag": "noindex", "Cache-Control": "no-cache"})
+
+
+@app.get("/demo")
+def demo():
+    return FileResponse(WEB / "demo.html", headers={"X-Robots-Tag": "noindex"})

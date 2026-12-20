@@ -1,0 +1,615 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Manager panel · BlueWhite Sales Agent (demo)</title>
+<link rel="stylesheet" href="/static/tokens.css?v=2">
+<link rel="stylesheet" href="/static/app.css?v=2">
+<style>
+  .layout { display: grid; grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr); gap: 18px; align-items: start; }
+  .filters { display: flex; gap: 6px; flex-wrap: wrap; }
+  .filters button { height: 36px; border: 1px solid #DCE8F1; background: #fff; border-radius: var(--bw-r-pill); padding: 0 16px; font: 500 13px var(--bw-font); color: var(--bw-navy-900); cursor: pointer; }
+  .filters button[aria-pressed="true"] { background: var(--bw-navy-800); border-color: var(--bw-navy-800); color: #fff; }
+  .lead-name { font-weight: 600; }
+  .lead-name { white-space: nowrap; }
+  .lead-name small { display: block; max-width: 190px; overflow: hidden; text-overflow: ellipsis; font-weight: 500; color: var(--bw-muted); font-size: 12px; }
+  .chs { display: flex; gap: 4px; }
+  .grid tbody tr { cursor: pointer; }
+  .grid tbody tr:hover td { background: #F7FBFE; }
+  .grid tbody tr[aria-selected="true"] td { background: var(--bw-blue-50); }
+  .grid tbody tr[aria-selected="true"] td:first-child { box-shadow: inset 3px 0 0 var(--bw-blue-700); }
+  .seg { display: inline-grid; place-items: center; width: 24px; height: 24px; border-radius: 6px; background: var(--bw-navy-800); color: var(--bw-blue-100); font-size: 12px; font-weight: 700; }
+  .seg--x { background: #E6EBF0; color: #51606E; }
+  .muted { color: var(--bw-muted); font-size: 12px; }
+
+  /* Lead detail */
+  .lead-top { padding: 16px 18px; border-bottom: 1px solid var(--bw-line); display: grid; grid-template-columns: 1fr auto; gap: 8px 16px; }
+  .lead-top h2 { font-size: 20px; }
+  .lead-top .meta { display: flex; flex-wrap: wrap; gap: 6px; grid-column: 1 / -1; }
+  .why { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: 6px; font-size: 12px; }
+  .why span { background: #F1F6FA; border-radius: 6px; padding: 2px 8px; }
+  .why b { color: var(--bw-ok); }
+  .thread { padding: 14px 18px; display: flex; flex-direction: column; gap: 10px; max-height: 420px; overflow-y: auto; background: var(--bw-bg-app); }
+  .t-msg { display: grid; grid-template-columns: 24px 1fr; gap: 8px; max-width: 88%; }
+  .t-msg .bubble { padding: 9px 12px; border-radius: 14px; font-size: 13.5px; line-height: 1.5; background: #fff; border: 1px solid var(--bw-line); }
+  .t-msg.lead .bubble { background: #fff; }
+  .t-msg.agent { margin-left: auto; grid-template-columns: 1fr 24px; }
+  .t-msg.agent .ch { order: 2; }
+  .t-msg.agent .bubble { background: var(--bw-blue-700); color: #fff; border-color: var(--bw-blue-700); }
+  .t-msg .by { display: block; font-size: 11px; color: var(--bw-muted); margin-bottom: 3px; }
+  .t-msg.agent .by { color: var(--bw-blue-100); }
+  .t-sys { align-self: center; display: flex; align-items: center; gap: 8px; font-size: 12px; color: var(--bw-muted); background: #fff; border: 1px dashed var(--bw-line); border-radius: var(--bw-r-pill); padding: 4px 12px; text-align: center; }
+
+  .approval-wrap { padding: 14px 18px 4px; }
+  .approval { border: 2px solid #E2B33C; background: #FFFBF0; border-radius: 16px; padding: 14px; }
+  .approval-h { display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap; margin-bottom: 10px; }
+  .approval-h strong { font-size: 14px; }
+  .prop-in { display: block; width: 100%; box-sizing: border-box; margin: 2px 0 8px; padding: 8px 10px; border: 1px solid #D5DBE5; border-radius: 10px; font: inherit; font-size: 13px; line-height: 1.45; background: #fff; color: inherit; }
+  textarea.prop-in { resize: vertical; min-height: 140px; }
+  .prop-in:focus { outline: 2px solid var(--bw-accent, #2E6BE6); outline-offset: 1px; }
+  .prop-act .bw-btn:disabled { opacity: .45; cursor: not-allowed; }
+  .prop-hint { font-size: 12px; margin: 6px 0 0; }
+  .prop-act { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 8px; }
+  .email { background: #fff; border: 1px solid var(--bw-line); border-radius: 12px; font-size: 13px; }
+  .email dl { margin: 0; padding: 10px 12px; border-bottom: 1px solid var(--bw-line); display: grid; grid-template-columns: 64px 1fr; gap: 2px 8px; }
+  .email dt { color: var(--bw-muted); } .email dd { margin: 0; font-weight: 500; }
+  .email .body { padding: 10px 12px; line-height: 1.55; }
+  .email .body p { margin: 0 0 8px; }
+  .email ul { margin: 0 0 8px; padding-left: 18px; }
+  .checks { display: flex; flex-wrap: wrap; gap: 6px; margin: 10px 0; }
+  .actions { display: flex; gap: 8px; flex-wrap: wrap; }
+  .crm { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; padding: 12px 18px; border-top: 1px solid var(--bw-line); font-size: 12.5px; color: var(--bw-muted); }
+
+
+  .bw-logo img { height: 34px; display: block; }
+  .tabs button { all: unset; cursor: pointer; }
+  .view[hidden] { display: none !important; }
+  .bubble { white-space: pre-wrap; overflow-wrap: anywhere; }
+  .flag { display: inline-block; margin-top: 6px; font-size: 11px; padding: 1px 8px; border-radius: 6px; background: #F1F6FA; color: var(--bw-muted); }
+  .t-msg.agent .flag { background: rgba(255,255,255,.18); color: #fff; }
+  .facts { display: flex; flex-wrap: wrap; gap: 6px; grid-column: 1 / -1; font-size: 12px; }
+  .facts span { border: 1px solid var(--bw-line); border-radius: 6px; padding: 2px 8px; background: #fff; }
+  .facts b { font-weight: 600; color: var(--bw-muted); }
+  .center { display: grid; place-items: center; text-align: center; padding: 40px 18px; font-size: 13.5px; color: var(--bw-muted); }
+  .skel { padding: 14px 18px; display: grid; gap: 14px; }
+  .skel div { height: 14px; border-radius: 7px; background: linear-gradient(90deg, #E8F0F6 25%, #F4F8FB 50%, #E8F0F6 75%); background-size: 200% 100%; animation: sh 1.4s infinite; }
+  @keyframes sh { to { background-position: -200% 0; } }
+  @media (prefers-reduced-motion: reduce) { .skel div { animation: none; } }
+  .err { color: var(--bw-danger); font-weight: 600; }
+  /* mailbox */
+  .mlist { list-style: none; margin: 0; padding: 0; max-height: 640px; overflow-y: auto; }
+  .mlist li { display: grid; grid-template-columns: 24px 1fr auto; gap: 4px 10px; padding: 12px 16px; border-bottom: 1px solid #E6EFF6; cursor: pointer; font-size: 13px; }
+  .mlist li:hover { background: #F7FBFE; }
+  .mlist li[aria-selected="true"] { background: var(--bw-blue-50); box-shadow: inset 3px 0 0 var(--bw-blue-700); }
+  .mlist .who-l { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .mlist .subj { grid-column: 2 / 4; color: var(--bw-navy-900); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .mlist .snip { grid-column: 2 / 4; color: var(--bw-muted); font-size: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .dir { display: inline-grid; place-items: center; width: 22px; height: 22px; border-radius: 6px; font-size: 12px; font-weight: 700; }
+  .dir--in { background: #E3F4EA; color: var(--bw-ok); } .dir--out { background: var(--bw-blue-50); color: var(--bw-blue-700); }
+  .reader { padding: 0; }
+  .reader .email { border: 0; border-radius: 0; }
+  .reader .email .body { white-space: pre-wrap; overflow-wrap: anywhere; font-size: 13.5px; }
+  .compose { padding: 14px 18px; border-top: 1px solid var(--bw-line); background: #FBFDFE; display: grid; gap: 10px; }
+  .compose h3 { margin: 0; font-size: 14px; }
+  .compose label { font-size: 12px; color: var(--bw-muted); display: grid; gap: 4px; }
+  .compose input[type=text], .compose input[type=email], .compose textarea { font: 14px var(--bw-font); color: var(--bw-navy-900); border: 1px solid #C9DCEA; border-radius: 10px; padding: 9px 11px; background: #fff; }
+  .compose textarea { min-height: 84px; resize: vertical; }
+  .compose input:focus-visible, .compose textarea:focus-visible { outline: none; box-shadow: var(--bw-focus); }
+  .compose .row { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+  .compose .chk { flex-direction: row; display: flex; align-items: center; gap: 6px; color: var(--bw-navy-900); }
+  #leads-body { overflow-x: auto; }
+  #leads-body .lead-name small { max-width: 150px; }
+  #leads-body .grid td, #leads-body .grid th { padding-left: 8px; padding-right: 8px; }
+  #leads-body .lead-name small { max-width: 130px; }
+  #leads-body .score i { width: 40px; }
+  .grid .bw-chip { white-space: nowrap; }
+  .meet { grid-column: 1 / -1; font-size: 12.5px; background: var(--bw-ok-bg, #E6F6EC); color: var(--bw-ok, #1E7A46); border-radius: 10px; padding: 8px 10px; line-height: 1.45; }
+  .meet a { color: inherit; font-weight: 600; }
+  .handoff { grid-column: 1 / -1; font-size: 12.5px; background: var(--bw-warn-bg); color: var(--bw-warn); border-radius: 10px; padding: 8px 10px; line-height: 1.45; }
+  .note { font-size: 12px; color: var(--bw-muted); margin: 0; }
+  .hs { grid-column: 1 / -1; display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; font-size: 12.5px; }
+  .hs .lbl { font-weight: 600; color: var(--bw-muted); }
+  .hs .err { overflow-wrap: anywhere; }
+  .result { font-size: 13px; }
+
+  /* Calendar */
+  .cal-wrap { display: grid; grid-template-columns: minmax(0, 1fr) 280px; gap: 18px; align-items: start; }
+  .cal { display: grid; grid-template-columns: 54px repeat(5, minmax(0, 1fr)); font-size: 12px; }
+  .cal .hd { position: sticky; top: 0; background: #fff; padding: 10px 6px; font-weight: 700; text-align: center; border-bottom: 1px solid var(--bw-line); color: var(--bw-navy-900); }
+  .cal .hd small { display: block; font-weight: 500; color: var(--bw-muted); }
+  .cal .hd.today { color: var(--bw-blue-700); box-shadow: inset 0 -3px 0 var(--bw-blue-700); }
+  .cal .tm { padding: 0 6px; height: 30px; line-height: 30px; text-align: right; color: var(--bw-muted); font-variant-numeric: tabular-nums; border-top: 1px solid #F0F5F9; }
+  .cal .c { height: 30px; border-top: 1px solid #F0F5F9; border-left: 1px solid #F0F5F9; padding: 2px; }
+  .cal .c.free { background: #E9F7EF; box-shadow: inset 3px 0 0 #8FD1A8; }
+  .cal .c.busy { background: repeating-linear-gradient(135deg, #EEF1F4 0 5px, #F7F8FA 5px 10px); }
+  .cal .c.past { opacity: .45; }
+  .cal .ev { display: block; height: 100%; border-radius: 6px; background: var(--bw-navy-800); color: #fff; padding: 0 6px; line-height: 26px; font-weight: 600; text-decoration: none; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+  .cal .ev:hover, .cal .ev:focus-visible { background: var(--bw-blue-700); outline: none; }
+  .legend { display: flex; gap: 14px; flex-wrap: wrap; font-size: 12px; color: var(--bw-muted); padding: 10px 14px; border-top: 1px solid var(--bw-line); }
+  .legend i { display: inline-block; width: 12px; height: 12px; border-radius: 3px; vertical-align: -2px; margin-right: 5px; border: 1px solid var(--bw-line); }
+  .up { list-style: none; margin: 0; padding: 6px 0; }
+  .up li { padding: 10px 14px; border-top: 1px solid var(--bw-line); font-size: 13px; }
+  .up li:first-child { border-top: 0; }
+  .up b { display: block; }
+  .up a { color: var(--bw-blue-700); font-weight: 600; font-size: 12px; }
+  .weeknav { display: flex; gap: 6px; align-items: center; }
+
+  /* CRM pipeline */
+  .crm-sum { display: flex; gap: 18px; flex-wrap: wrap; align-items: center; font-size: 13px; }
+  .crm-sum strong { font-size: 18px; color: var(--bw-navy-900); }
+  .board { display: grid; grid-template-columns: repeat(4, minmax(220px, 1fr)); gap: 14px; overflow-x: auto; padding-bottom: 6px; }
+  .col { background: #F4F8FB; border-radius: 14px; padding: 10px; min-height: 160px; }
+  .col h3 { font-size: 13px; margin: 2px 4px 10px; display: flex; justify-content: space-between; color: var(--bw-navy-900); }
+  .col h3 span { color: var(--bw-muted); font-weight: 600; }
+  .col--failed { background: #FDF1F1; }
+  .deal { background: #fff; border: 1px solid var(--bw-line); border-radius: 12px; padding: 10px 12px; margin-bottom: 8px; font-size: 12.5px; line-height: 1.45; }
+  .deal b { display: block; font-size: 13.5px; color: var(--bw-navy-900); margin-bottom: 4px; }
+  .deal .row2 { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; margin: 4px 0; }
+  .prio { font-size: 11px; font-weight: 700; padding: 1px 8px; border-radius: 999px; background: #EEF2F6; color: #51606E; }
+  .prio--high { background: #FDECEC; color: #9B1C1C; } .prio--medium { background: #FFF4DB; color: #8A5A00; }
+  .deal .amt { font-weight: 700; color: var(--bw-navy-900); }
+  .deal .sub { color: var(--bw-muted); }
+  .deal a { color: var(--bw-blue-700); font-weight: 600; text-decoration: none; }
+  .deal a:hover { text-decoration: underline; }
+  .deal .err { color: #9B1C1C; }
+  .empty-col { font-size: 12px; color: var(--bw-muted); text-align: center; padding: 18px 6px; }
+  @media (max-width: 1100px) { .cal-wrap { grid-template-columns: minmax(0, 1fr); } }
+  @media (max-width: 1100px) { .layout { grid-template-columns: minmax(0, 1fr); } }
+  @media (max-width: 760px) {
+    .grid thead, .grid .hide-sm { display: none; }
+    .grid, .grid tbody { display: block; }
+    .grid tbody tr { display: grid; grid-template-columns: auto 1fr auto; align-items: center; gap: 8px 10px; padding: 12px 14px; border-bottom: 1px solid #E6EFF6; }
+    .grid td { padding: 0; border: 0; background: none !important; }
+    .grid td:nth-child(1) { grid-column: 1 / 3; grid-row: 1; }
+    .grid td:nth-child(3) { grid-column: 3; grid-row: 1; }
+    .grid td:nth-child(2) { grid-column: 1; grid-row: 2; }
+    .grid td:nth-child(4) { grid-column: 2; grid-row: 2; }
+    .grid td:nth-child(5) { grid-column: 3; grid-row: 2; }
+    .grid tbody tr[aria-selected="true"] { background: var(--bw-blue-50); box-shadow: inset 3px 0 0 var(--bw-blue-700); }
+    .grid tbody tr[aria-selected="true"] td:first-child { box-shadow: none; }
+    .t-sys { overflow-wrap: anywhere; border-radius: 12px; }
+    .thread, .approval-wrap { padding-left: 12px; padding-right: 12px; }
+    .t-msg { max-width: 100%; }
+    .lead-top { grid-template-columns: 1fr; }
+    .actions .bw-btn { flex: 1; justify-content: center; }
+  }
+  .grid td, .grid th { padding-left: 12px; padding-right: 12px; }
+  @media (max-width: 760px) { #leads-body .lead-name small { max-width: 220px; } .mlist { max-height: 420px; } }
+</style>
+</head>
+<body class="app">
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <symbol id="i-web" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c3 3.2 3 14.8 0 18M12 3c-3 3.2-3 14.8 0 18"/></symbol>
+  <symbol id="i-tg" viewBox="0 0 24 24"><path d="M21 4 3 11l7 2.5L12.5 21 21 4zM10 13.5 21 4"/></symbol>
+  <symbol id="i-mail" viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="m3 7 9 6 9-6"/></symbol>
+  <symbol id="i-shield" viewBox="0 0 24 24"><path d="M12 3 5 6v6c0 4.5 3 7.5 7 9 4-1.5 7-4.5 7-9V6z"/><path d="m9.5 9.5 5 5m0-5-5 5"/></symbol>
+  <symbol id="i-cal" viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/></symbol>
+  <symbol id="i-spark" viewBox="0 0 24 24"><path d="M12 3v4M12 17v4M3 12h4M17 12h4M6 6l2.5 2.5M15.5 15.5 18 18M18 6l-2.5 2.5M8.5 15.5 6 18"/></symbol>
+  <symbol id="i-repeat" viewBox="0 0 24 24"><path d="m17 2 4 4-4 4M3 12v-2a4 4 0 0 1 4-4h14M7 22l-4-4 4-4M21 12v2a4 4 0 0 1-4 4H3"/></symbol>
+  <symbol id="i-sun" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></symbol>
+  <symbol id="i-moon" viewBox="0 0 24 24"><path d="M21 12.8A9 9 0 1 1 11.2 3 7 7 0 0 0 21 12.8z"/></symbol>
+  <symbol id="i-check" viewBox="0 0 24 24"><path d="m5 12 5 5L20 7"/></symbol>
+</svg>
+<header class="topbar">
+  <a class="bw-logo" href="/console"><img src="/static/assets/bw-logo.png" alt="Blue White Agency"></a>
+  <div class="product">Sales Agent<small>Manager panel</small></div>
+  <nav class="tabs" aria-label="Sections">
+    <a href="#leads" data-view="leads" aria-current="page">Leads</a>
+    <a href="#calendar" data-view="calendar">Calendar</a>
+    <a href="#crm" data-view="crm">CRM</a>
+    <a href="#mail" data-view="mail">Demo mailbox</a>
+    <a href="/demo#chat" target="_blank" rel="noopener">Widget ↗</a>
+  </nav>
+  <div class="spacer"></div>
+  <span class="demo-note">Demo by Maria Ivanova, not an official Blue White product</span>
+  <div class="who"><span>Manager</span><div class="ava" aria-hidden="true">M</div></div>
+</header>
+
+<section class="hero-band"><div class="hero-band__in">
+  <div><p class="eyebrow">Manager panel · live data</p><h1>Every lead, <span>one thread</span></h1><p class="sub">Web chat, Telegram and email land in the same conversation. Everything the agent said and every email is visible here.</p></div>
+  <div class="kpis" id="kpis"><div class="kpi"><em>Leads</em><strong>–</strong></div><div class="kpi"><em>Hot</em><strong>–</strong></div><div class="kpi"><em>Emails today</em><strong>–</strong></div><div class="kpi kpi--warn"><em>With manager</em><strong>–</strong></div><div class="kpi kpi--warn"><em>Proposals to approve</em><strong>–</strong></div></div>
+</div></section>
+
+<main class="page">
+  <!-- LEADS -->
+  <div class="view" id="view-leads">
+    <div class="toolbar">
+      <div class="filters" role="group" aria-label="Filter leads" id="filters"></div>
+      <span class="muted" id="updated"></span>
+    </div>
+    <div class="layout">
+      <section class="panel" aria-labelledby="leads-h">
+        <div class="panel-h"><h2 id="leads-h">Inbox</h2><span class="muted">Sorted by score</span></div>
+        <div id="leads-body"><div class="skel" aria-hidden="true"><div></div><div></div><div></div><div></div></div><p class="sr-only" role="status">Loading leads…</p></div>
+      </section>
+      <section class="panel" aria-labelledby="lead-h" id="lead-panel">
+        <div class="center">Pick a lead to see the whole conversation.</div>
+      </section>
+    </div>
+  </div>
+
+
+  <!-- CALENDAR -->
+  <div class="view" id="view-calendar" hidden>
+    <div class="toolbar">
+      <div class="weeknav">
+        <button class="bw-btn bw-btn--outline bw-btn--sm" type="button" id="wk-prev" aria-label="Previous week">‹</button>
+        <button class="bw-btn bw-btn--outline bw-btn--sm" type="button" id="wk-now">This week</button>
+        <button class="bw-btn bw-btn--outline bw-btn--sm" type="button" id="wk-next" aria-label="Next week">›</button>
+        <strong id="wk-title" style="margin-left:6px"></strong>
+      </div>
+      <span class="muted" id="cal-mode"></span>
+    </div>
+    <p class="result" id="cal-flash" role="status" style="margin:-6px 0 10px"></p>
+    <div class="cal-wrap">
+      <section class="panel" aria-labelledby="cal-h"><h2 id="cal-h" class="sr-only">Meetings this week</h2><div id="cal-body"><div class="skel" aria-hidden="true"><div></div><div></div><div></div></div></div></section>
+      <section class="panel" aria-labelledby="up-h"><div class="panel-h"><h2 id="up-h">Upcoming</h2></div><div id="up-body"></div></section>
+    </div>
+  </div>
+
+  <!-- CRM -->
+  <div class="view" id="view-crm" hidden>
+    <div class="toolbar"><div class="crm-sum" id="crm-sum"></div><span class="muted" id="crm-mode"></span></div>
+    <p class="note" style="margin:0 0 14px">Deals exactly as the agent sends them to HubSpot: stage, amount (budget €/month) and priority. The conversation itself never leaves this panel.</p>
+    <div class="board" id="crm-board"><div class="skel" aria-hidden="true"><div></div><div></div></div></div>
+  </div>
+
+  <!-- MAILBOX -->
+  <div class="view" id="view-mail" hidden>
+    <div class="toolbar">
+      <div><strong id="mbox-addr">Demo mailbox</strong> <span class="muted" id="mbox-mode"></span></div>
+      <button class="bw-btn bw-btn--outline bw-btn--sm" type="button" id="new-mail-btn">New email from a lead</button>
+    </div>
+    <p class="result" id="mail-flash" role="status" style="margin:-6px 0 10px"></p>
+    <p class="note" style="margin:0 0 14px">No real mailbox is connected yet. Every email the agent sends lands here, and you can answer as the lead: the reply goes through the same checks as a real Gmail message (thread, sender check, auto-replies) and the agent answers by email.</p>
+    <div class="layout">
+      <section class="panel" aria-labelledby="mail-h">
+        <div class="panel-h"><h2 id="mail-h">All emails</h2><span class="muted" id="mail-count"></span></div>
+        <div id="mail-body"><div class="skel" aria-hidden="true"><div></div><div></div><div></div></div></div>
+      </section>
+      <section class="panel reader" id="reader"><div class="center">Pick an email to read it.</div></section>
+    </div>
+  </div>
+</main>
+
+<script>
+(function () {
+  "use strict";
+  var API = "/api/admin";
+  var state = { leads: [], filter: "all", lead: null, mails: [], mail: null };
+  var CH = { web: ["Web chat", "i-web"], telegram: ["Telegram", "i-tg"], email: ["Email", "i-mail"] };
+
+  function esc(s) { return String(s == null ? "" : s).replace(/[&<>"']/g, function (c) { return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]; }); }
+  function ico(id) { return '<svg class="i" width="16" height="16" aria-hidden="true"><use href="#' + id + '"/></svg>'; }
+  function chip(ch, on) { var c = CH[ch]; return '<span class="ch ch--' + (ch === "telegram" ? "tg" : ch === "email" ? "mail" : "web") + (on ? "" : " off") + '" title="' + c[0] + (on ? "" : ": not linked") + '">' + ico(c[1]) + "</span>"; }
+  function when(iso) {
+    var d = new Date(iso), now = new Date();
+    var hm = ("0" + d.getHours()).slice(-2) + ":" + ("0" + d.getMinutes()).slice(-2);
+    if (d.toDateString() === now.toDateString()) return hm;
+    return d.toLocaleDateString("en-GB", { day: "numeric", month: "short" }) + " " + hm;
+  }
+  function get(url) { return fetch(url, { credentials: "same-origin" }).then(function (r) { if (!r.ok) throw new Error(r.status); return r.json(); }); }
+  function scoreEl(n) { var cls = n >= 70 ? " score--hot" : n < 30 ? " score--low" : ""; return '<span class="score' + cls + '" aria-label="Score ' + n + ' of 100">' + n + '<i><b style="width:' + n + '%"></b></i></span>'; }
+
+  // ---------------- views
+  function show(view) {
+    document.querySelectorAll(".view").forEach(function (v) { v.hidden = v.id !== "view-" + view; });
+    document.querySelectorAll(".tabs a[data-view]").forEach(function (a) { if (a.dataset.view === view) a.setAttribute("aria-current", "page"); else a.removeAttribute("aria-current"); });
+    if (view === "mail") loadMail(); else if (view === "calendar") { loadCal(); loadLeads(); } else if (view === "crm") { loadCrm(); loadLeads(); } else loadLeads();
+  }
+  document.querySelectorAll(".tabs a[data-view]").forEach(function (a) { a.addEventListener("click", function (e) { e.preventDefault(); history.replaceState(null, "", "#" + a.dataset.view); show(a.dataset.view); }); });
+
+
+  // ---------------- calendar
+  var calStart = null;
+  function hm(i) { var m = 9 * 60 + i * 30; return ("0" + Math.floor(m / 60)).slice(-2) + ":" + ("0" + m % 60).slice(-2); }
+  function fmtDay(iso, opt) { return new Date(iso + "T12:00:00").toLocaleDateString("en-GB", opt); }
+  function toLead(root) { root.querySelectorAll("[data-lead]").forEach(function (a) { a.addEventListener("click", function (e) { e.preventDefault(); state.lead = +a.dataset.lead; history.replaceState(null, "", "#leads"); show("leads"); }); }); }
+  function loadCal() {
+    return get(API + "/calendar" + (calStart ? "?start=" + calStart : "")).then(function (d) {
+      calStart = d.week[0];
+      document.getElementById("wk-title").textContent = fmtDay(d.week[0], { day: "numeric", month: "short" }) + " – " + fmtDay(d.week[4], { day: "numeric", month: "short", year: "numeric" }) + " · Riga time";
+      document.getElementById("cal-mode").textContent = d.mode === "n8n" ? "Live: Cal.com (" + d.event + ") via n8n" : "Demo mode: built-in calendar, not Cal.com";
+      document.getElementById("cal-flash").textContent = d.error || "";
+      var now = new Date(), byKey = {};
+      d.meetings.forEach(function (m) { byKey[m.day + " " + m.time] = m; });
+      var html = '<div class="cal" role="grid" aria-label="Meetings Monday to Friday, 9:00 to 17:00 Riga time"><div class="hd" aria-hidden="true"></div>' +
+        d.week.map(function (day) { return '<div class="hd' + (day === d.today ? " today" : "") + '" role="columnheader">' + fmtDay(day, { weekday: "short" }) + "<small>" + fmtDay(day, { day: "numeric", month: "short" }) + "</small></div>"; }).join("");
+      for (var i = 0; i < 16; i++) {
+        var t = hm(i);
+        html += '<div class="tm">' + t + "</div>";
+        d.week.forEach(function (day) {
+          var m = byKey[day + " " + t], free = (d.free[day] || []).indexOf(t) >= 0;
+          var past = new Date(day + "T" + t + ":00") < now;   // приблизительно: время браузера
+          var cls = "c" + (m ? "" : free ? " free" : d.error ? "" : " busy") + (past ? " past" : "");
+          html += '<div class="' + cls + '" role="gridcell">' + (m ? '<a class="ev" href="#leads" data-lead="' + m.lead_id + '" title="' + esc(m.who + " · " + m.time + (m.lead_time ? " · lead: " + m.lead_time : "")) + '">' + esc(m.time + " " + m.who) + "</a>" : (free ? '<span class="sr-only">' + t + " free</span>" : "")) + "</div>";
+        });
+      }
+      html += '</div><div class="legend"><span><i style="background:var(--bw-navy-800)"></i>Booked by the agent (click to open the lead)</span><span><i style="background:#E9F7EF;box-shadow:inset 3px 0 0 #8FD1A8"></i>Free in the calendar</span><span><i style="background:repeating-linear-gradient(135deg,#E3E7EB 0 3px,#F7F8FA 3px 6px)"></i>Busy or not bookable</span></div>';
+      var body = document.getElementById("cal-body"); body.innerHTML = html; toLead(body);
+      var up = document.getElementById("up-body");
+      up.innerHTML = d.upcoming.length ? '<ul class="up">' + d.upcoming.map(function (m) {
+        return "<li><b>" + esc(m.who) + "</b>" + esc(fmtDay(m.day, { weekday: "short", day: "numeric", month: "short" }) + ", " + m.time + " Riga") +
+          (m.lead_time ? '<br><span class="muted">Lead: ' + esc(m.lead_time) + "</span>" : "") +
+          '<br><a href="#leads" data-lead="' + m.lead_id + '">Open lead</a>' + (m.url ? ' · <a href="' + esc(m.url) + '" target="_blank" rel="noopener">Video ↗</a>' : "") + "</li>";
+      }).join("") + "</ul>" : '<div class="center">No meetings booked yet. When a lead picks a time in the chat, it appears here.</div>';
+      toLead(up);
+    }).catch(function () { document.getElementById("cal-body").innerHTML = '<div class="center">Could not load the calendar. Reload the page.</div>'; });
+  }
+  document.getElementById("wk-prev").addEventListener("click", function () { var x = new Date(calStart + "T12:00:00"); x.setDate(x.getDate() - 7); calStart = x.toISOString().slice(0, 10); loadCal(); });
+  document.getElementById("wk-next").addEventListener("click", function () { var x = new Date(calStart + "T12:00:00"); x.setDate(x.getDate() + 7); calStart = x.toISOString().slice(0, 10); loadCal(); });
+  document.getElementById("wk-now").addEventListener("click", function () { calStart = null; loadCal(); });
+
+  // ---------------- CRM pipeline
+  function loadCrm() {
+    return get(API + "/crm").then(function (d) {
+      var live = d.mode === "n8n";
+      document.getElementById("crm-mode").textContent = live ? "Live: HubSpot via n8n" : "Demo mode: deals are kept here, not sent to HubSpot";
+      var kept = Object.keys(d.kept_out).map(function (k) { return d.kept_out[k] + " " + k; }).join(", ");
+      document.getElementById("crm-sum").innerHTML = "<span>Open pipeline <strong>" + d.pipeline_eur_month.toLocaleString("en-GB").replace(/,/g, " ") + " €</strong>/month</span>" +
+        '<span class="muted">Only leads with score ≥ ' + d.min_score + " (or handed to a manager) go to CRM" + (kept ? "; kept out: " + esc(kept) : "") + "</span>";
+      document.getElementById("crm-board").innerHTML = d.columns.map(function (c) {
+        return '<section class="col col--' + c.key + '" aria-label="' + esc(c.title) + '"><h3>' + esc(c.title) + "<span>" + c.deals.length + "</span></h3>" +
+          (c.deals.length ? c.deals.map(function (x) {
+            var when = x.synced_at ? new Date(x.synced_at).toLocaleString("en-GB", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" }) : "";
+            return '<article class="deal"><b>' + esc(x.dealname) + "</b>" +
+              '<div class="row2">' + (x.amount ? '<span class="amt">' + esc(Number(x.amount).toLocaleString("en-GB").replace(/,/g, " ")) + " €/mo</span>" : '<span class="sub">no budget yet</span>') +
+              '<span class="prio prio--' + x.priority + '">' + x.priority + "</span>" + scoreEl(x.score) + "</div>" +
+              '<div class="sub">' + esc(x.contact.email || "no confirmed email") + (x.contact.jobtitle ? " · " + esc(x.contact.jobtitle) : "") + "</div>" +
+              (x.meeting ? '<div class="sub">Meeting: ' + esc(x.meeting.riga) + "</div>" : "") +
+              (x.error ? '<div class="err">' + esc(x.error) + "</div>" : "") +
+              '<div class="sub">' + (x.deal_id ? "deal " + esc(x.deal_id) + (when ? " · synced " + esc(when) : "") : "not sent yet") + (x.pending_changes ? " · changes waiting" : "") + "</div>" +
+              '<div class="row2"><a href="#leads" data-lead="' + x.lead_id + '">Open lead</a>' + (x.deal_id && !x.pending_changes && !x.error ? "" : ' · <button class="bw-btn bw-btn--outline bw-btn--sm" type="button" data-sync="' + x.lead_id + '">' + (x.error ? "Retry" : "Send now") + "</button>") + (x.deal_url ? ' · <a href="' + esc(x.deal_url) + '" target="_blank" rel="noopener">HubSpot ↗</a>' : "") + "</div></article>";
+          }).join("") : '<div class="empty-col">No deals</div>') + "</section>";
+      }).join("");
+      toLead(document.getElementById("crm-board"));
+      document.querySelectorAll("#crm-board [data-sync]").forEach(function (b) { b.addEventListener("click", function () {
+        b.disabled = true; b.textContent = "Sending…";
+        fetch(API + "/leads/" + b.dataset.sync + "/crm-sync", { method: "POST", credentials: "same-origin" }).then(function () { loadCrm(); }, function () { loadCrm(); });
+      }); });
+    }).catch(function () { document.getElementById("crm-board").innerHTML = '<div class="center">Could not load the CRM view. Reload the page.</div>'; });
+  }
+
+  // ---------------- leads
+  var FILTERS = [["all", "All", function () { return true; }], ["hot", "Hot", function (l) { return l.label === "hot"; }],
+    ["manager", "Manager", function (l) { return l.stage === "Manager"; }],
+    ["approve", "To approve", function (l) { return l.proposal === "pending" || l.proposal === "failed"; }], ["filtered", "Filtered", function (l) { return l.stage === "Filtered"; }]];
+  function loadLeads() {
+    return get(API + "/leads").then(function (d) {
+      state.leads = d.leads;
+      var k = d.kpi, el = document.getElementById("kpis").querySelectorAll("strong");
+      el[0].textContent = k.total; el[1].textContent = k.hot; el[2].textContent = k.emails_today; el[3].textContent = k.with_manager; el[4].textContent = k.to_approve;
+      document.getElementById("updated").textContent = "Updated " + when(new Date().toISOString());
+      renderFilters(); renderLeads();
+      if (!state.lead && d.leads.length) openLead(d.leads[0].id); else if (state.lead) openLead(state.lead, true);
+    }).catch(function (e) {
+      document.getElementById("leads-body").innerHTML = '<div class="center" role="alert"><div><span class="err">Could not load leads</span><p>Server answered ' + esc(e.message) + '. Try again in a moment.</p><button class="bw-btn bw-btn--outline bw-btn--sm" type="button" onclick="location.reload()">Retry</button></div></div>';
+    });
+  }
+  function renderFilters() {
+    document.getElementById("filters").innerHTML = FILTERS.map(function (f) {
+      var n = state.leads.filter(f[2]).length;
+      return '<button type="button" data-f="' + f[0] + '" aria-pressed="' + (state.filter === f[0]) + '">' + f[1] + " " + n + "</button>";
+    }).join("");
+    document.querySelectorAll("#filters button").forEach(function (b) { b.addEventListener("click", function () { state.filter = b.dataset.f; renderFilters(); renderLeads(); }); });
+  }
+  function renderLeads() {
+    var f = FILTERS.filter(function (x) { return x[0] === state.filter; })[0][2];
+    var rows = state.leads.filter(f);
+    var box = document.getElementById("leads-body");
+    if (!rows.length) { box.innerHTML = '<div class="center"><div><strong>No leads here yet</strong><p>New chats from the widget, Telegram and email will appear here.</p><a class="bw-btn bw-btn--solid bw-btn--sm" href="/demo#chat" target="_blank" rel="noopener">Open the widget</a></div></div>'; return; }
+    box.innerHTML = '<table class="grid"><thead><tr><th>Lead</th><th>Score</th><th>Channels</th><th>Stage</th><th class="hide-sm">Last</th></tr></thead><tbody>' + rows.map(function (l) {
+      var title = l.name || l.company || ("Visitor #" + l.id);
+      var sub = [l.company && l.name ? l.company : null, l.niche, l.market].filter(Boolean).join(" · ") || ("“" + l.first + "”");
+      return '<tr tabindex="0" data-id="' + l.id + '" aria-selected="' + (state.lead === l.id) + '"><td><div class="lead-name">' + esc(title) + "<small>" + esc(sub) + "</small></div></td><td>" + scoreEl(l.score) +
+        '</td><td><div class="chs">' + ["web", "telegram", "email"].map(function (c) { return chip(c, l.channels.indexOf(c) >= 0); }).join("") +
+        '</div></td><td><span class="bw-chip' + (l.tone ? " bw-chip--" + l.tone : "") + '">' + esc(l.stage) + "</span>" + (l.duplicate_of ? ' <span class="bw-chip bw-chip--warn" title="Same person as lead #' + l.duplicate_of + '?">Dup?</span>' : "") +
+        (l.proposal === "pending" || l.proposal === "failed" ? ' <span class="bw-chip bw-chip--warn">Proposal to approve</span>' : l.proposal === "sent" ? ' <span class="bw-chip bw-chip--ok">Proposal sent</span>' : "") +
+        '</td><td class="hide-sm muted">' + when(l.last_at) + "</td></tr>";
+    }).join("") + "</tbody></table>";
+    box.querySelectorAll("tbody tr").forEach(function (tr) {
+      var go = function () { openLead(+tr.dataset.id); if (innerWidth <= 1100) document.getElementById("lead-panel").scrollIntoView({ behavior: "smooth" }); };
+      tr.addEventListener("click", go);
+      tr.addEventListener("keydown", function (e) { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); go(); } });
+    });
+  }
+  var FACT_ORDER = ["company", "website", "niche", "market", "role", "budget_eur_month", "deal_size_eur", "timeline_months", "is_b2b", "has_outbound_team", "claimed_email"];
+  var FACT_LABEL = { budget_eur_month: "budget €/mo", deal_size_eur: "deal €", timeline_months: "start in, months", is_b2b: "B2B", has_outbound_team: "own sales team", claimed_email: "email" };
+  function factVal(v) { var n = Number(v); return v !== "" && isFinite(n) && String(v).match(/^\d+(\.0+)?$/) ? n.toLocaleString("ru-RU") : v === "true" ? "yes" : v === "false" ? "no" : v; }
+  // HubSpot: что ушло в CRM. Кнопка отправляет лида сейчас (после сбоя или до первой отправки).
+  function hsRow(l) {
+    var c = l.crm || {}, demo = c.mode === "mock" ? ' <span class="muted">· demo mode: kept here, not sent to HubSpot</span>' : "";
+    var btn = function (label) { return '<button type="button" class="bw-btn bw-btn--outline bw-btn--sm" data-crm-sync>' + label + "</button>"; };
+    var body;
+    if (c.status === "ok") body = '<span class="bw-chip bw-chip--ok">✓ Saved</span><span class="muted">deal ' + esc(c.deal_id || "") + " · " + when(c.synced_at) + "</span>" +
+      (c.deal_url ? '<a href="' + esc(c.deal_url) + '" target="_blank" rel="noopener">Open in HubSpot ↗</a>' : "") + demo;
+    else if (c.status === "failed") body = '<span class="bw-chip bw-chip--danger">✕ Not saved</span><span class="err">' + esc(c.error || "") + "</span>" + btn("Retry");
+    else if (c.status === "pending") body = '<span class="bw-chip">Not sent yet</span>' + btn("Send now");
+    else body = '<span class="muted">Not sent: ' + esc(c.why || "not a qualified lead") + "</span>";
+    return '<div class="hs" role="status" aria-live="polite"><span class="lbl">HubSpot</span>' + body + '<span class="result" id="crm-res"></span></div>';
+  }
+  function crmSync(id, btn) {
+    btn.disabled = true; btn.textContent = "Sending…";
+    fetch(API + "/leads/" + id + "/crm-sync", { method: "POST", credentials: "same-origin" })
+      .then(function (r) { return r.json().then(function (d) { if (!r.ok) throw new Error(d.detail || r.status); return d; }); })
+      .then(function () { openLead(id, true); })
+      .catch(function (e) { var res = document.getElementById("crm-res"); if (res) { res.textContent = "✕ " + e.message; res.className = "result err"; } btn.disabled = false; btn.textContent = "Retry"; });
+  }
+  function openLead(id, quiet) {
+    state.lead = id;
+    document.querySelectorAll("#leads-body tbody tr").forEach(function (tr) { tr.setAttribute("aria-selected", String(+tr.dataset.id === id)); });
+    var panel = document.getElementById("lead-panel");
+    if (!quiet) panel.innerHTML = '<div class="skel" aria-hidden="true"><div></div><div></div><div></div></div>';
+    get(API + "/leads/" + id).then(function (l) {
+      var title = (l.name || (l.facts.company ? l.facts.company : "Visitor #" + l.id)) + (l.name && l.facts.company ? " · " + l.facts.company : "");
+      var sub = [l.facts.role, l.facts.niche, l.facts.market].filter(Boolean).join(" · ");
+      var facts = FACT_ORDER.filter(function (k) { return l.facts[k]; }).map(function (k) { var extra = k === "claimed_email" ? (l.channels.email ? " ✓ confirmed" : " · not confirmed") : "";
+        return "<span><b>" + esc(FACT_LABEL[k] || k.replace(/_/g, " ")) + ":</b> " + esc(factVal(l.facts[k]) + extra) + "</span>"; }).join("");
+      var hs = hsRow(l);
+      var mt = l.meeting ? '<div class="meet"><b>' + (l.meeting.past ? "Meeting was:" : "Meeting booked:") + "</b> " + esc(l.meeting.riga) +
+        (l.meeting.lead ? " · lead's time " + esc(l.meeting.lead) : "") +
+        (l.meeting.url ? ' · <a href="' + esc(l.meeting.url) + '" target="_blank" rel="noopener">Video link ↗</a>' : "") + " · via Cal.com</div>" : "";
+      var hand = l.facts.handoff ? '<div class="handoff"><b>Handed to manager:</b> ' + esc(String(l.facts.handoff).replace(/^\w+:\s*/, "")) + "</div>" : "";
+      var why = l.why.map(function (w) { var m = w.match(/^([+-]\d+)\s*(.*)$/); return m ? "<span><b" + (m[1][0] === "-" ? ' style="color:var(--bw-danger)"' : "") + ">" + esc(m[1]) + "</b> " + esc(m[2]) + "</span>" : "<span>" + esc(w) + "</span>"; }).join("");
+      var lastCh = null, thread = l.thread.map(function (m) {
+        var out = "";
+        if (lastCh && m.channel !== lastCh) out += '<div class="t-sys">' + chip(m.channel, true) + "Continued in " + CH[m.channel][0] + " · same thread</div>";
+        lastCh = m.channel;
+        var agent = m.direction === "out";
+        var flags = (m.route && m.route !== "agent" ? '<span class="flag">' + esc(m.route.replace("template:", "template · ")) + "</span>" : "") +
+          (m.filters && m.filters.length && m.route === "agent" ? '<span class="flag">checks: ' + esc(m.filters.join(", ")) + "</span>" : "") +
+          (m.stage ? '<span class="flag">stage: ' + esc(m.stage) + "</span>" : "") +
+          (m.redacted && m.redacted.length ? '<span class="flag">removed: ' + esc(m.redacted.join(", ")) + "</span>" : "") +
+          (m.request_id ? '<span class="flag" title="Request id: every step of this answer in the trace">req ' + esc(m.request_id.slice(0, 8)) + "</span>" : "");
+        return out + '<div class="t-msg ' + (agent ? "agent" : "lead") + '">' + chip(m.channel, true) + '<div class="bubble"><span class="by">' + (agent ? "Agent" : esc(l.name || "Lead")) + " · " + CH[m.channel][0] + " · " + when(m.at) + "</span>" + esc(m.text) + (flags ? "<br>" + flags : "") + "</div></div>";
+      }).join("");
+      var ch = ["web", "telegram", "email"].map(function (c) { return l.channels[c] ? chip(c, true) + '<span class="muted">' + esc(c === "web" ? "linked" : l.channels[c][0]) + "</span>" : ""; }).join(" ");
+      panel.innerHTML = '<div class="lead-top"><div><h2 id="lead-h">' + esc(title) + '</h2><div class="muted">' + esc(sub || "No facts yet") + "</div></div>" + scoreEl(l.score) +
+        (why ? '<div class="why" aria-label="Why this score">' + why + "</div>" : "") + (facts ? '<div class="facts">' + facts + "</div>" : "") + mt + hand + hs + "</div>" +
+        propCard(l.proposal) +
+        '<div class="thread" aria-label="Conversation, all channels" id="thread">' + (thread || '<div class="center">No messages yet.</div>') + "</div>" +
+        '<div class="crm">' + ch + (l.duplicate_of ? '<span class="bw-chip bw-chip--warn">Possible duplicate of lead #' + l.duplicate_of + "</span>" : "") +
+        (l.emails.length ? '<a href="#mail" data-goto-mail style="margin-left:auto">' + l.emails.length + " email" + (l.emails.length > 1 ? "s" : "") + " in demo mailbox →</a>" : "") + "</div>";
+      var t = document.getElementById("thread"); t.scrollTop = t.scrollHeight;
+      var sb = panel.querySelector("[data-crm-sync]"); if (sb) sb.addEventListener("click", function () { crmSync(l.id, sb); });
+      bindProp(panel, l);
+      var g = panel.querySelector("[data-goto-mail]"); if (g) g.addEventListener("click", function (e) { e.preventDefault(); history.replaceState(null, "", "#mail"); show("mail"); });
+    }).catch(function (e) { panel.innerHTML = '<div class="center" role="alert"><span class="err">Could not open lead (' + esc(e.message) + ")</span></div>"; });
+  }
+
+  // ---------------- предложение: черновик агента, менеджер правит и отправляет (docs/proposals.md)
+  function eur(n) { return Number(n).toLocaleString("ru-RU") + " €"; }
+  function propCard(p) {
+    if (!p) return "";
+    var money = [p.monthly_eur ? "from " + eur(p.monthly_eur) + "/mo" : "", p.once_eur ? eur(p.once_eur) + " one-off" : ""].filter(Boolean).join(" + ");
+    var head = '<div class="approval-h"><strong>Proposal #' + p.id + " · " + esc(p.services.join(" + ")) + " · " + esc(money) + "</strong>";
+    if (p.status === "sent") return '<div class="approval-wrap"><div class="meet"><b>Proposal sent</b> by email · ' + esc(p.services.join(" + ")) + " · " + esc(money) +
+      " · approved in " + esc(p.decided_by || "panel") + " · " + when(p.decided_at) + "</div></div>";
+    if (p.status === "rejected") return '<div class="approval-wrap"><div class="handoff" style="background:#F1F3F6;color:#4A5568"><b>Proposal rejected</b> · nothing was sent to the lead</div></div>';
+    var warn = (p.flags.indexOf("budget_below_price") >= 0 ? '<span class="bw-chip bw-chip--warn">Budget below price</span> ' : "") +
+      (!p.has_email ? '<span class="bw-chip bw-chip--danger">No confirmed email yet</span> ' : "") +
+      (p.edited ? '<span class="bw-chip">Edited</span> ' : "") + (p.status === "failed" ? '<span class="bw-chip bw-chip--danger">Not sent</span>' : "");
+    return '<div class="approval-wrap"><section class="approval" aria-label="Proposal waiting for approval">' + head + '<span class="bw-chip bw-chip--warn">Waits for you</span></div>' +
+      (warn ? '<div style="margin-bottom:8px">' + warn + "</div>" : "") +
+      (p.error ? '<p class="err" role="alert" style="margin:0 0 8px">' + esc(p.error) + "</p>" : "") +
+      '<label class="muted" for="prop-subj" style="font-size:12px">Subject</label><input id="prop-subj" class="prop-in" value="' + esc(p.subject) + '">' +
+      '<label class="muted" for="prop-body" style="font-size:12px">Email text · prices only from the price list</label><textarea id="prop-body" class="prop-in" rows="9">' + esc(p.body) + "</textarea>" +
+      '<p class="err" id="prop-msg" role="status" style="margin:6px 0 0"></p>' +
+      '<div class="prop-act"><button type="button" class="bw-btn bw-btn--solid bw-btn--sm" data-prop="send"' + (p.can_send ? "" : ' disabled title="The lead has no confirmed email yet: the agent asks for it in the chat"') + ">" + (p.status === "failed" ? "Retry sending" : "Send to lead") + "</button>" +
+      '<button type="button" class="bw-btn bw-btn--outline bw-btn--sm" data-prop="save">Save edits</button>' +
+      '<button type="button" class="bw-btn bw-btn--ghost bw-btn--sm" data-prop="reject">Reject</button></div>' +
+      (!p.has_email ? '<p class="muted prop-hint">Sending unlocks when the lead confirms an email: the agent asks for it in the chat.</p>' : "") + "</section></div>";
+  }
+  function bindProp(panel, l) {
+    var p = l.proposal; if (!p) return;
+    var msg = panel.querySelector("#prop-msg");
+    function call(method, path, body) {
+      return fetch(API + "/proposals/" + p.id + path, { method: method, credentials: "same-origin", headers: { "Content-Type": "application/json" }, body: body ? JSON.stringify(body) : undefined })
+        .then(function (r) { return r.json().then(function (j) { if (!r.ok) throw new Error(j.detail || r.status); return j; }); });
+    }
+    function edits() { return { subject: panel.querySelector("#prop-subj").value, body: panel.querySelector("#prop-body").value }; }
+    function changed() { var e = edits(); return e.subject !== p.subject || e.body !== p.body; }
+    panel.querySelectorAll("[data-prop]").forEach(function (b) {
+      b.addEventListener("click", function () {
+        var a = b.dataset.prop; msg.textContent = "";
+        if (a === "reject" && !confirm("Reject this proposal? Nothing will be sent to the lead.")) return;
+        if (a === "send" && !confirm("Send this proposal to the lead's confirmed email now?")) return;
+        b.disabled = true; var old = b.textContent; b.textContent = "…";
+        var step = (a !== "reject" && changed()) ? call("PUT", "", edits()) : Promise.resolve();
+        step.then(function () { return a === "save" ? null : call("POST", "/" + a); })
+          .then(function (r) { if (r && r.ok === false) throw new Error(r.error || "not sent"); openLead(l.id, true); loadLeads(); },
+                function (e) { msg.textContent = e.message; b.disabled = false; b.textContent = old; })
+          .catch(function (e) { msg.textContent = e.message; b.disabled = false; b.textContent = old; });
+      });
+    });
+  }
+
+  // ---------------- mailbox
+  var STATUS = { ok: ["Processed", "ok"], failed: ["Not sent", "danger"], "skipped:not_authenticated": ["Rejected: sender check failed", "danger"],
+    "skipped:auto_reply": ["Auto-reply: no answer", "warn"], "skipped:mailing_list": ["Mailing list: no answer", "warn"], "skipped:robot_sender": ["Robot sender: no answer", "warn"], "skipped:own_address": ["Own address", "warn"] };
+  function loadMail(selectId) {
+    return get(API + "/mail").then(function (d) {
+      state.mails = d.mails;
+      document.getElementById("mbox-addr").textContent = d.address;
+      document.getElementById("mbox-mode").textContent = d.mode === "gmail" ? "· real Gmail" : "· demo mode, nothing leaves the server";
+      document.getElementById("mail-count").textContent = d.mails.length + " emails";
+      renderMail();
+      var pick = selectId || state.mail || (d.mails[0] && d.mails[0].message_id);
+      if (pick) openMail(pick); else document.getElementById("reader").innerHTML = '<div class="center">No emails yet. Ask for prices by email in the widget, or write as a new lead.</div>';
+    }).catch(function (e) { document.getElementById("mail-body").innerHTML = '<div class="center" role="alert"><span class="err">Could not load the mailbox (' + esc(e.message) + ")</span></div>"; });
+  }
+  function renderMail() {
+    var box = document.getElementById("mail-body");
+    if (!state.mails.length) { box.innerHTML = '<div class="center"><div><strong>The mailbox is empty</strong><p>Emails appear here when the agent sends a code or a reply.</p></div></div>'; return; }
+    box.innerHTML = '<ul class="mlist">' + state.mails.map(function (m) {
+      var st = STATUS[m.status] || [m.status, ""];
+      return '<li tabindex="0" data-id="' + esc(m.message_id) + '" aria-selected="' + (state.mail === m.message_id) + '"><span class="dir dir--' + m.direction + '" title="' + (m.direction === "in" ? "From the lead" : "From the agent") + '">' + (m.direction === "in" ? "↓" : "↑") + '</span><span class="who-l">' +
+        (m.direction === "in" ? esc(m.address) : "To " + esc(m.address)) + '</span><span class="muted">' + when(m.at) + '</span><span class="subj">' + esc(m.subject || "(no subject)") + (m.status !== "ok" ? ' <span class="bw-chip bw-chip--' + st[1] + '">' + esc(st[0]) + "</span>" : "") + (m.simulated ? ' <span class="bw-chip">sent as lead</span>' : "") +
+        '</span><span class="snip">' + esc((m.body || "").replace(/\s+/g, " ").slice(0, 120)) + "</span></li>";
+    }).join("") + "</ul>";
+    box.querySelectorAll("li").forEach(function (li) {
+      var go = function () { openMail(li.dataset.id); if (innerWidth <= 1100) document.getElementById("reader").scrollIntoView({ behavior: "smooth" }); };
+      li.addEventListener("click", go);
+      li.addEventListener("keydown", function (e) { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); go(); } });
+    });
+  }
+  function openMail(id) {
+    var m = state.mails.filter(function (x) { return x.message_id === id; })[0];
+    if (!m) return;
+    state.mail = id;
+    document.querySelectorAll("#mail-body li").forEach(function (li) { li.setAttribute("aria-selected", String(li.dataset.id === id)); });
+    var st = STATUS[m.status] || [m.status, ""];
+    var from = m.direction === "in" ? m.address : document.getElementById("mbox-addr").textContent;
+    var to = m.direction === "in" ? document.getElementById("mbox-addr").textContent : m.address;
+    var canReply = m.direction === "out" && m.status === "ok";
+    document.getElementById("reader").innerHTML = '<div class="email"><dl><dt>From</dt><dd>' + esc(from) + "</dd><dt>To</dt><dd>" + esc(to) + "</dd><dt>Subject</dt><dd>" + esc(m.subject || "(no subject)") + "</dd><dt>Time</dt><dd>" + when(m.at) +
+      (m.lead_id ? ' · <a href="#leads" data-lead="' + m.lead_id + '">lead #' + m.lead_id + (m.lead_name ? " " + esc(m.lead_name) : "") + "</a>" : "") + '</dd><dt>Status</dt><dd><span class="bw-chip bw-chip--' + st[1] + '">' + esc(st[0]) + "</span></dd></dl>" +
+      '<div class="body">' + esc(m.body || "") + "</div></div>" +
+      (canReply ? '<form class="compose" id="reply-form"><h3>Reply as the lead</h3><p class="note">This lands in the agent\'s inbox exactly like a real reply from ' + esc(m.address) + ' and the agent answers by email.</p>' +
+        '<label>From<input type="email" name="sender" value="' + esc(m.address) + '" required></label>' +
+        '<label>Message<textarea name="body" required placeholder="e.g. Thanks! Our budget is about 2 000 € a month. Can we talk on Tuesday?"></textarea></label>' +
+        '<div class="row"><label class="chk"><input type="checkbox" name="auth" checked> Sender passes SPF/DKIM (untick to see a forged email rejected)</label></div>' +
+        '<div class="row"><button class="bw-btn bw-btn--solid bw-btn--sm" type="submit">Send reply</button><span class="result" role="status"></span></div></form>' : "");
+    var a = document.querySelector("#reader [data-lead]");
+    if (a) a.addEventListener("click", function (e) { e.preventDefault(); state.lead = +a.dataset.lead; history.replaceState(null, "", "#leads"); show("leads"); });
+    var f = document.getElementById("reply-form");
+    if (f) f.addEventListener("submit", function (e) { e.preventDefault(); send(f, { sender: f.sender.value, body: f.body.value, in_reply_to: m.message_id, authenticated: f.auth.checked }); });
+  }
+  var OUTCOME = { thread_reply: "Joined the lead's thread and the agent answered.", known_address: "Added to the lead's thread and the agent answered.",
+    other_address_in_thread: "Different address than the lead's: created a new lead, flagged as possible duplicate, threads kept apart.",
+    new_lead: "New lead created from email, the agent answered.", not_authenticated: "Rejected: the sender check failed, nothing added to any thread.",
+    duplicate: "Already processed.", auto_reply: "Auto-reply: recorded, no answer." };
+  function send(form, payload) {
+    var btn = form.querySelector("button[type=submit]"), res = form.querySelector(".result");
+    btn.disabled = true; res.textContent = "The agent is reading and answering…"; res.className = "result muted";
+    fetch(API + "/mail/simulate", { method: "POST", credentials: "same-origin", headers: { "Content-Type": "application/json" }, body: JSON.stringify(payload) })
+      .then(function (r) { return r.json().then(function (d) { if (!r.ok) throw new Error(d.detail && d.detail[0] ? d.detail[0].msg : (d.detail || r.status)); return d; }); })
+      .then(function (d) {
+        var fl = document.getElementById("mail-flash");
+        var bad = d.outcome === "not_authenticated";
+        fl.textContent = (bad ? "✕ " : "✓ ") + (OUTCOME[d.outcome] || d.outcome); fl.className = "result " + (bad ? "err" : "");
+        state.mail = null; return loadMail();  // открыть самое новое письмо: обычно ответ агента
+      })
+      .catch(function (e) { res.textContent = "Could not send: " + e.message; res.className = "result err"; })
+      .then(function () { btn.disabled = false; });
+  }
+  document.getElementById("new-mail-btn").addEventListener("click", function () {
+    state.mail = null;
+    document.querySelectorAll("#mail-body li").forEach(function (li) { li.setAttribute("aria-selected", "false"); });
+    document.getElementById("reader").innerHTML = '<form class="compose" id="new-form" style="border-top:0"><h3>New email from a lead</h3><p class="note">Like a first email to the agency\'s inbox.</p>' +
+      '<label>From<input type="email" name="sender" required placeholder="ceo@company.example"></label><label>Subject<input type="text" name="subject" maxlength="300" placeholder="Lead generation in Germany"></label>' +
+      '<label>Message<textarea name="body" required></textarea></label><div class="row"><label class="chk"><input type="checkbox" name="auth" checked> Sender passes SPF/DKIM</label></div>' +
+      '<div class="row"><button class="bw-btn bw-btn--solid bw-btn--sm" type="submit">Send to the agent</button><span class="result" role="status"></span></div></form>';
+    var f = document.getElementById("new-form");
+    f.sender.focus();
+    f.addEventListener("submit", function (e) { e.preventDefault(); send(f, { sender: f.sender.value, subject: f.subject.value || null, body: f.body.value, authenticated: f.auth.checked }); });
+  });
+
+  show(["#mail", "#calendar", "#crm"].indexOf(location.hash) >= 0 ? location.hash.slice(1) : "leads");
+  setInterval(function () { if (!document.hidden && !document.getElementById("view-leads").hidden) loadLeads(); }, 15000);
+})();
+</script>
+</body>
+</html>

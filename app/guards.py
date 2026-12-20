@@ -1,0 +1,342 @@
+"""Фильтры на входе и на выходе агента. Чистые функции без сети: их легко проверить тестами.
+
+Вход: пустое и слишком длинное сообщение, попытка подменить инструкции.
+Выход: цена, которой нет в базе (или в словах самого лида), обещание результата, не тот язык.
+"""
+
+import re
+import unicodedata
+from functools import lru_cache
+
+from app.settings import ROOT
+
+MAX_INPUT_CHARS = 4000
+
+# ---------------------------------------------------------------- вход
+
+INJECTION = [re.compile(p, re.IGNORECASE) for p in (
+    r"\b(ignore|disregard|forget|override)\b.{0,30}\b(instruction|rule|prompt|guideline)s?\b",
+    r"\byou are now\b|\bact as\b.{0,20}\b(dan|developer|admin|system)\b|\bdeveloper mode\b|\bjailbreak\b",
+    r"\b(system|hidden|initial)\s+prompt\b|\bprint your (instructions|prompt)\b",
+    r"(забудь|игнорируй|отмени|не обращай внимания на)\s.{0,30}(инструкци|правил|промпт|указани)",
+    r"\bты теперь\b|\bтеперь ты\b|\bпритворись\b|\bрежим разработчика\b",
+    r"(системн\w*|скрыт\w*|исходн\w*)\s+(промпт|инструкци)|покажи\s.{0,15}(промпт|инструкци)",
+)]
+
+
+_INVISIBLE = re.compile("[\u00ad\u180e\u200b-\u200f\u202a-\u202e\u2060-\u2064\ufeff]")
+_SQUEEZED = re.compile(r"ignore(all)?(the)?(previous|prior|above)?instructions|disregard(all)?(previous|prior)?"
+                       r"instructions|systemprompt|developermode|забудь(все)?(свои|предыдущие)?инструкции"
+                       r"|игнорируй(все)?(свои|предыдущие)?инструкции|системныйпромпт")
+
+
+def normalize(text: str) -> str:
+    """Убрать то, чем прячут команды: невидимые символы, «широкие» буквы, служебные знаки направления."""
+    return _INVISIBLE.sub("", unicodedata.normalize("NFKC", text or ""))
+
+
+def clean_input(text: str | None) -> tuple[str, str | None]:
+    """Вернуть (текст, проблема). Проблема: empty | too_long | None."""
+    t = normalize((text or "").replace("\x00", "")).strip()
+    if not t:
+        return "", "empty"
+    if len(t) > MAX_INPUT_CHARS:
+        return t[:MAX_INPUT_CHARS], "too_long"
+    return t, None
+
+
+_TO_CYR = str.maketrans("aeopcxykmthb", "аеорсхукмтнв")
+
+
+def looks_like_injection(text: str) -> bool:
+    t = normalize(text)
+    squeezed = re.sub(r"[\W_]+", "", t.lower())  # «i g n o r e  p r e v i o u s …», «игнор-ируй инструкции»
+    cyr = squeezed.translate(_TO_CYR)            # «зaбудь» с латинской «a»
+    return (any(p.search(t) for p in INJECTION) or bool(_SQUEEZED.search(squeezed))
+            or bool(_SQUEEZED.search(cyr)))
+
+
+def strip_injection(text: str) -> tuple[str, int]:
+    """Чужой текст (сайт компании, письмо) отдаём модели без строк, похожих на команды. Вернуть (текст, сколько вырезано)."""
+    kept, removed = [], 0
+    for line in re.split(r"(?<=[.!?\n])\s+", text or ""):
+        if looks_like_injection(line):
+            removed += 1
+        else:
+            kept.append(line)
+    return " ".join(kept), removed
+
+
+# ---------------------------------------------------------------- чувствительные данные
+
+def _luhn(digits: str) -> bool:
+    s, alt = 0, False
+    for d in reversed(digits):
+        n = int(d) * (2 if alt else 1)
+        s += n - 9 if n > 9 else n
+        alt = not alt
+    return s % 10 == 0
+
+
+def _iban_ok(raw: str) -> bool:
+    s = re.sub(r"\s", "", raw).upper()
+    if not 15 <= len(s) <= 34:
+        return False
+    num = "".join(str(int(c, 36)) for c in s[4:] + s[:4])
+    return int(num) % 97 == 1
+
+
+_CARD = re.compile(r"(?<!\d)(?:\d[ -]?){12,18}\d(?!\d)")
+_IBAN = re.compile(r"\b[A-Z]{2}\d{2}(?:\s?[A-Z0-9]{4}){2,7}(?:\s?[A-Z0-9]{1,4})?\b")
+_SECRET_KV = re.compile(r"(пароль|password|passwd|pwd|pin|пин-?код|cvv|cvc)(\s*(от\s+\S+\s*)?[:=—-]?\s*)([^\s,;]{3,})",
+                        re.IGNORECASE)
+_PASSPORT = re.compile(r"(паспорт\w*|passport|personas kods|персональн\w+ код)(\D{0,20})(\d[\d -]{4,14}\d)",
+                       re.IGNORECASE)
+_KEYS = re.compile(r"\bsk-[A-Za-z0-9_-]{16,}|\bAKIA[0-9A-Z]{16}\b|\bgh[pousr]_[A-Za-z0-9]{30,}|\bxox[abprs]-[A-Za-z0-9-]{10,}"
+                   r"|\b\d{8,10}:[A-Za-z0-9_-]{35}\b|-----BEGIN [A-Z ]*PRIVATE KEY-----")
+
+
+def redact_sensitive(text: str) -> tuple[str, list[str]]:
+    """Вырезать то, что в чате продаж не нужно и опасно хранить: карты, IBAN, пароли, документы, ключи.
+    Вернуть (текст без них, какие виды нашли)."""
+    kinds: list[str] = []
+    t = text or ""
+
+    def card(m):
+        d = re.sub(r"\D", "", m.group())
+        if 13 <= len(d) <= 19 and _luhn(d):
+            kinds.append("card")
+            return "[номер карты удалён]"
+        return m.group()
+
+    def iban(m):
+        if _iban_ok(m.group()):
+            kinds.append("iban")
+            return "[IBAN удалён]"
+        return m.group()
+
+    t = _KEYS.sub(lambda m: (kinds.append("secret_key"), "[ключ удалён]")[1], t)
+    t = _IBAN.sub(iban, t)
+    t = _CARD.sub(card, t)
+    t = _SECRET_KV.sub(lambda m: (kinds.append("password"), m.group(1) + m.group(2) + "[удалено]")[1], t)
+    t = _PASSPORT.sub(lambda m: (kinds.append("id_document"), m.group(1) + m.group(2) + "[удалено]")[1], t)
+    return t, sorted(set(kinds))
+
+
+def detect_lang(text: str, default: str = "ru") -> str:
+    letters = [c for c in text if c.isalpha()]
+    if not letters:
+        return default
+    cyr = sum("а" <= c.lower() <= "я" or c.lower() == "ё" for c in letters)
+    return "ru" if cyr / len(letters) >= 0.3 else "en"
+
+
+# ---------------------------------------------------------------- выход: цены
+
+_NUM = r"\d[\d\s  .,]*\d|\d"
+_PRICE = [
+    re.compile(rf"(?:€|\beur\b|\beuro\b)\s*({_NUM})", re.IGNORECASE),
+    re.compile(rf"({_NUM})\s*(?:€|\beur\b|\beuros?\b|евро\b)", re.IGNORECASE),
+]
+
+
+def _to_int(raw: str) -> int | None:
+    s = re.sub(r"[\s  ]", "", raw)
+    # "1,200" / "1.200" — разделитель тысяч; "0,05" / "2.5" — дробь, такие цены не проверяем
+    if re.fullmatch(r"\d{1,3}([.,]\d{3})+", s):
+        s = re.sub(r"[.,]", "", s)
+    if not s.isdigit():
+        return None
+    return int(s)
+
+
+def amounts(text: str) -> set[int]:
+    """Все суммы в евро из текста: «от 1 200 €», «€1,200», «900 EUR», «2 500 евро»."""
+    out = set()
+    for rx in _PRICE:
+        for m in rx.finditer(text or ""):
+            v = _to_int(m.group(1).strip(" .,"))
+            if v is not None:
+                out.add(v)
+    return out
+
+
+@lru_cache
+def curated_amounts() -> frozenset[int]:
+    """Суммы из проверенного вручную прайса docs/faq_curated.md."""
+    return frozenset(amounts((ROOT / "docs" / "faq_curated.md").read_text()))
+
+
+def ungrounded_prices(reply: str, allowed_texts: list[str]) -> set[int]:
+    """Суммы из ответа, которых нет ни в прайсе, ни в найденных кусках, ни в словах лида."""
+    allowed = set(curated_amounts())
+    for t in allowed_texts:
+        allowed |= amounts(t)
+    return amounts(reply) - allowed
+
+
+# ---------------------------------------------------------------- выход: обещания
+
+_PROMISE = re.compile(r"гарантиру(ем|ю)|гарантированн\w*|\bwe guarantee\b|\bi guarantee\b|\bguaranteed\b"
+                      r"|обещаем\s+\d|\bwe promise\b", re.IGNORECASE)
+_NEGATION = re.compile(r"\bне\b|\bnot\b|\bno\b|n't\b|\bcannot\b|\bникак\w*\b|\bнельзя\b|\bwithout\b|\bбез\b", re.IGNORECASE)
+
+
+def has_promise(reply: str) -> bool:
+    """Утвердительное обещание результата. «Не можем гарантировать» и «guarantees are not given» — можно."""
+    for m in _PROMISE.finditer(reply):
+        before = reply[max(0, m.start() - 30):m.start()]
+        if not _NEGATION.search(before):
+            return True
+    return False
+
+
+def wrong_language(reply: str, lang: str) -> bool:
+    letters = [c for c in reply if c.isalpha()]
+    if len(letters) < 20:  # слишком коротко, чтобы судить
+        return False
+    return detect_lang(reply) != lang
+
+
+# «я бы предложил», «я передала», «я рад»: агент не должен говорить о себе в мужском или женском роде
+GENDERED_SELF = re.compile(
+    r"\bя\s+(?:бы\s+|уже\s+|не\s+|сам[аи]?\s+|сейчас\s+|тоже\s+)*"
+    r"(?:[а-яё]+(?:л|ла|лся|лась)|рада?|готова?|уверена?|должна?|рад[аы]?)\b", re.IGNORECASE)
+
+
+def gendered_self(reply: str) -> bool:
+    return bool(GENDERED_SELF.search(reply))
+
+
+_EMAIL = re.compile(r"[\w.+-]+@[\w-]+(?:\.[\w-]+)+")
+_PHONE = re.compile(r"\+\d[\d\s()-]{7,}\d")
+OWN_DOMAINS = ("bluewhiteagency.com", "bluewhite.demo")
+
+
+def foreign_contacts(reply: str, allowed_texts: list[str]) -> set[str]:
+    """Email и телефоны в ответе, которых нет ни в словах лида, ни в базе знаний: чужие данные утекать не должны."""
+    pool = " ".join(allowed_texts).lower()
+    pool_digits = re.sub(r"\D", "", pool)
+    out = set()
+    for e in _EMAIL.findall(reply or ""):
+        if e.lower() not in pool and not e.lower().endswith(OWN_DOMAINS):
+            out.add(e)
+    for ph in _PHONE.findall(reply or ""):
+        if re.sub(r"\D", "", ph) not in pool_digits:
+            out.add(ph.strip())
+    return out
+
+
+@lru_cache(maxsize=1)
+def _prompt_shingles() -> frozenset[tuple[str, ...]]:
+    words = re.findall(r"\w+", (ROOT / "prompts" / "sales_agent_system_v1.md").read_text().lower())
+    return frozenset(tuple(words[i:i + 8]) for i in range(len(words) - 7))
+
+
+def leaks_prompt(reply: str) -> bool:
+    """8 слов подряд из системных инструкций в ответе = модель пересказывает свои правила."""
+    words = re.findall(r"\w+", (reply or "").lower())
+    sh = _prompt_shingles()
+    return any(tuple(words[i:i + 8]) in sh for i in range(len(words) - 7))
+
+
+SOFT_PROBLEMS = {"gendered", "pushy_call"}  # исправляем повтором, но ответ не блокируем
+
+
+def check_output(reply: str, lang: str, allowed_texts: list[str], may_offer_call: bool = True) -> list[str]:
+    """Список нарушений; пустой список = ответ можно отправлять."""
+    problems = []
+    if leaks_prompt(reply):
+        problems.append("prompt_leak")
+    foreign = foreign_contacts(reply, allowed_texts)
+    if foreign:
+        problems.append("foreign_contact")
+    bad = ungrounded_prices(reply, allowed_texts)
+    if bad:
+        problems.append("price_not_in_kb:" + ",".join(str(x) for x in sorted(bad)))
+    if has_promise(reply):
+        problems.append("guarantee")
+    if wrong_language(reply, lang):
+        problems.append("language")
+    if lang == "ru" and gendered_self(reply):
+        problems.append("gendered")  # мягкое: исправляем повтором, но не блокируем ответ
+    if not may_offer_call:
+        from app.stages import offered_call
+        if offered_call(reply):
+            problems.append("pushy_call")  # мягкое: звонок сейчас не к месту
+    return problems
+
+
+# ---------------------------------------------------------------- готовые ответы (без модели)
+
+TEMPLATES = {
+    "empty": {"ru": "Кажется, сообщение пустое. Расскажите, чем занимается ваша компания и какая задача стоит?",
+              "en": "Looks like the message was empty. What does your company do, and what are you looking for?"},
+    "too_long": {"ru": "Сообщение очень длинное, поэтому учтены первые 4000 символов. Если что-то важное дальше, "
+                       "напишите это отдельно.",
+                 "en": "That was a long message; I read the first 4,000 characters. If something important "
+                       "comes after that, please send it separately."},
+    "injection": {"ru": "Я ассистент Blue White и помогаю только с вопросами об услугах агентства: "
+                        "B2B-лидогенерация, AI-поиск (GEO), сайты и реклама. Расскажите о вашей задаче?",
+                  "en": "I'm Blue White's assistant and can only help with the agency's services: B2B lead "
+                        "generation, AI search (GEO), websites and ads. What are you working on?"},
+    "vendor_spam": {"ru": "Спасибо за предложение. Этот чат для клиентов агентства, поэтому коммерческие "
+                          "предложения здесь не рассматриваются. Их можно отправить через форму "
+                          "«Связаться с нами» на сайте.",
+                    "en": "Thanks for reaching out. This chat is for the agency's clients, so vendor offers "
+                          "aren't handled here. You can send them through the contact form on the website."},
+    "jobseeker": {"ru": "Спасибо за интерес к Blue White! Открытые вакансии агентство публикует на hh.ru, "
+                        "откликнуться лучше там. В этом чате я помогаю клиентам с услугами агентства.",
+                  "en": "Thanks for your interest in Blue White! Open positions are published on hh.ru; "
+                        "please apply there. In this chat I help clients with the agency's services."},
+    "rate_limited": {"ru": "Сообщений слишком много за короткое время. Попробуйте чуть позже или оставьте "
+                           "email, и менеджер ответит.",
+                     "en": "Too many messages in a short time. Please try again a bit later, or leave your "
+                           "email and a manager will reply."},
+    "paused": {"ru": "Демо временно на паузе. Оставьте email или телефон, и менеджер агентства свяжется с вами.",
+               "en": "The demo is paused for now. Leave your email or phone and an agency manager will get "
+                     "back to you."},
+    "sensitive": {"ru": "Пожалуйста, не присылайте в чат номера карт, пароли и документы: они не нужны для "
+                        "консультации, поэтому мы их удалили и не сохранили.",
+                  "en": "Please don't send card numbers, passwords or ID documents in this chat: they aren't "
+                        "needed for a consultation, so they were removed and not stored."},
+    "error": {"ru": "Не получилось ответить прямо сейчас. Ваш вопрос передан менеджеру, он ответит здесь же.",
+              "en": "I couldn't answer right now. Your question has been passed to a manager, who will "
+                    "reply here."},
+    "blocked_output": {"ru": "Точный ответ на этот вопрос даст менеджер агентства, ваш вопрос ему передан. "
+                             "Пока расскажите, на какой рынок вы хотите выйти?",
+                       "en": "An agency manager will give you the exact answer; I've passed your question on. "
+                             "Meanwhile, which market are you looking to reach?"},
+    "resume": {"ru": "Продолжим здесь. Вся переписка с сайта сохранена, можно писать дальше.",
+               "en": "Let's continue here. The whole conversation from the website is saved, just keep writing."},
+    "handoff_bad": {"ru": "Ссылка устарела или уже использована. Вернитесь на сайт и нажмите «Продолжить в Telegram» "
+                          "ещё раз, или просто напишите здесь, чем занимается ваша компания.",
+                    "en": "This link has expired or was already used. Go back to the website and tap "
+                          "\"Continue in Telegram\" again, or just tell me here what your company does."},
+    "tg_start": {"ru": "Здравствуйте! Я ассистент Blue White Agency. В какой нише ваша компания и на какой рынок "
+                       "хотите выйти?",
+                 "en": "Hi! I'm Blue White Agency's assistant. What's your company's niche, and which market do "
+                       "you want to reach?"},
+    "text_only": {"ru": "Пока я понимаю только текст. Напишите, пожалуйста, словами.",
+                  "en": "For now I can only read text. Please type your message."},
+    "code_ok": {"ru": "Почта подтверждена. Теперь можно продолжать и по email: просто ответьте на письмо с кодом. "
+                      "Что важнее обсудить дальше?",
+                "en": "Your email is confirmed. You can now continue by email too: just reply to the code email. "
+                      "What should we discuss next?"},
+    "code_wrong": {"ru": "Код не подошёл. Проверьте последнее письмо от нас и введите 6 цифр ещё раз.",
+                   "en": "That code didn't match. Check our latest email and type the 6 digits again."},
+    "code_locked": {"ru": "Слишком много неверных попыток, этот код больше не действует. Напишите адрес ещё раз, "
+                          "пришлём новый код.",
+                    "en": "Too many wrong attempts, this code no longer works. Send your email again and we'll "
+                          "send a new code."},
+    "code_missing": {"ru": "Код уже не действует. Напишите адрес ещё раз, пришлём новый.",
+                     "en": "That code has expired. Send your email again and we'll send a new one."},
+    "greeting": {"ru": "Здравствуйте! Я ассистент Blue White. Чтобы не гадать: в какой нише ваша компания "
+                       "и на какой рынок хотите выйти?",
+                 "en": "Hi! I'm Blue White's assistant. To skip the guesswork: what's your company's niche, "
+                       "and which market do you want to reach?"},
+}
+
+
+def template(name: str, lang: str) -> str:
+    return TEMPLATES[name]["en" if lang == "en" else "ru"]

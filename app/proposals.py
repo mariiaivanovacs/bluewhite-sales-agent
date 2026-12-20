@@ -1,0 +1,275 @@
+"""Предложение лиду: черновик собирает код из каталога, отправляет только менеджер (docs/proposals.md).
+
+Модель выбирает услуги и формулирует цель словами лида. Цены, этапы и сроки берутся из config/services.yaml,
+поэтому в письме не может появиться цена, которой нет на сайте агентства."""
+
+import logging
+import re
+from datetime import UTC, datetime
+from functools import cache
+
+import yaml
+from sqlalchemy import select, text
+
+from app import identity, integrations
+from app.db import session
+from app.models import Lead, LeadFact, Message, Proposal
+from app.settings import ROOT, get_settings
+from app.trace import span
+
+log = logging.getLogger("proposals")
+NOISE = {"vendor_spam", "jobseeker"}
+OPEN = ("pending", "failed")
+
+
+class ProposalDenied(Exception):
+    """Причина для модели или менеджера."""
+
+
+@cache
+def catalog() -> dict:
+    return yaml.safe_load((ROOT / "config" / "services.yaml").read_text())
+
+
+def allowed_prices() -> set[int]:
+    return {int(s["price_eur"]) for s in catalog().values()}
+
+
+def _eur(n: int) -> str:
+    return f"{n:,}".replace(",", " ") + " €"
+
+
+def prices_in(body: str) -> set[int]:
+    """Суммы в евро в тексте: «1 200 €», «1200 EUR», «€900»."""
+    out = set()
+    for m in re.finditer(r"(?:€\s*)?(\d{1,3}(?:[   ]\d{3})+|\d+)(?:[.,]\d+)?\s*(?:€|eur|евро)?", body, re.IGNORECASE):
+        whole = m.group(0)
+        if "€" in whole or re.search(r"eur|евро", whole, re.IGNORECASE):
+            out.add(int(re.sub(r"\D", "", m.group(1))))
+    return out
+
+
+def bad_prices(body: str, services: list[str]) -> set[int]:
+    """Цены в тексте, которых нет ни в каталоге, ни в сумме выбранных услуг (суммы считает код)."""
+    ok = allowed_prices()
+    chosen = [catalog()[s] for s in services if s in catalog()]
+    ok.add(sum(int(c["price_eur"]) for c in chosen if c["unit"] == "month"))
+    ok.add(sum(int(c["price_eur"]) for c in chosen if c["unit"] == "once"))
+    return {p for p in prices_in(body) if p not in ok and p > 0}
+
+
+def _facts(db, lid: int) -> dict:
+    return {f.key: f.value for f in db.query(LeadFact).filter(LeadFact.lead_id == lid)}
+
+
+def _int(v) -> int:
+    try:
+        return int(float(v))
+    except (TypeError, ValueError):
+        return 0
+
+
+def render(lang: str, name: str | None, facts: dict, services: list[str], goal: str | None) -> tuple[str, str, int, int]:
+    en = lang == "en"
+    chosen = [(sid, catalog()[sid]) for sid in services]
+    monthly = sum(int(c["price_eur"]) for _, c in chosen if c["unit"] == "month")
+    once = sum(int(c["price_eur"]) for _, c in chosen if c["unit"] == "once")
+    weeks = max(int(c.get("setup_weeks", 2)) for _, c in chosen)
+    who = facts.get("company") or name
+    subj = (f"Proposal for {who}" if en else f"Предложение для {who}") if who else ("Proposal" if en else "Предложение")
+    hello = (f"Hello {name}," if en else f"Здравствуйте, {name}!") if name else ("Hello," if en else "Здравствуйте!")
+    lines = [hello, ""]
+    ctx = ", ".join(x for x in (facts.get("niche"), facts.get("market")) if x)
+    if en:
+        lines.append("Thank you for the conversation. Here is what we suggest" + (f" for {ctx}" if ctx else "") + ".")
+    else:
+        lines.append("Спасибо за разговор. Вот что мы предлагаем" + (f" ({ctx})" if ctx else "") + ".")
+    if goal:
+        lines += ["", ("Goal: " if en else "Цель: ") + goal.strip()[:400].rstrip(".") + "."]
+    for _, c in chosen:
+        unit = ("/month" if en else "/мес") if c["unit"] == "month" else (" one-off" if en else " разово")
+        lines += ["", f"{c['name'][lang]} — {'from' if en else 'от'} {_eur(int(c['price_eur']))}{unit}"]
+        lines += [f"{i}. {s}" for i, s in enumerate(c["stages"][lang], 1)]
+    lines.append("")
+    total = []
+    if monthly:
+        total.append(f"{'from' if en else 'от'} {_eur(monthly)}{'/month' if en else '/мес'}")
+    if once:
+        total.append(f"{_eur(once)} {'one-off' if en else 'разово'}")
+    lines.append(("Budget: " if en else "Бюджет: ") + " + ".join(total) + ".")
+    lines.append(f"Launch: about {weeks} weeks from the start." if en else f"Запуск: около {weeks} нед. с начала работ.")
+    lines.append("")
+    lines.append("Prices are from our public price list; the final scope we fix together on a call."
+                 if en else "Цены из нашего публичного прайса; точный объём закрепим вместе на созвоне.")
+    lines.append("Reply to this email if you have questions." if en else "Если есть вопросы, просто ответьте на это письмо.")
+    return subj, "\n".join(lines), monthly, once
+
+
+def draft(lead_id: int, services: list[str], goal: str | None = None, lang: str | None = None) -> dict:
+    services = list(dict.fromkeys(s.strip() for s in services if s and s.strip()))[:2]
+    unknown = [s for s in services if s not in catalog()]
+    if not services or unknown:
+        raise ProposalDenied(f"unknown service {unknown or services}; allowed: {', '.join(catalog())}")
+    with session() as db:
+        lid = identity._active(db, lead_id).id
+        db.execute(text("SELECT pg_advisory_xact_lock(:k)"), {"k": 7_500_000_000 + lid})
+        facts = _facts(db, lid)
+        if facts.get("lead_type") in NOISE:
+            raise ProposalDenied("not a client: no proposal")
+        lead = db.get(Lead, lid)
+        lang = lang if lang in ("ru", "en") else (lead.language if lead.language in ("ru", "en") else "ru")
+        name = lead.name or facts.get("name")
+        subj, body, monthly, once = render(lang, name, facts, services, goal)
+        flags = []
+        budget = _int(facts.get("budget_eur_month"))
+        if budget and monthly and budget < monthly:
+            flags.append("budget_below_price")
+        if not identity.channels_of(db, lid).get("email"):
+            flags.append("no_email")
+        for old in db.scalars(select(Proposal).where(Proposal.lead_id == lid, Proposal.status.in_(OPEN))):
+            old.status = "replaced"                      # в работе всегда один черновик (случай 4)
+        p = Proposal(lead_id=lid, lang=lang, services=services, goal=(goal or "")[:400] or None, subject=subj,
+                     body=body, monthly_eur=monthly, once_eur=once, flags=flags)
+        db.add(p)
+        db.flush()
+        pid = p.id
+    _notify_manager(pid)
+    return {"proposal_id": pid, "status": "pending_manager_review", "flags": flags,
+            "next": ("A manager reviews it and sends it by email. Tell the person exactly that, in one sentence, "
+                     "with no prices beyond what you already said. " +
+                     ("They have no confirmed email yet: ask for it and call email_request_code." if "no_email" in flags
+                      else ""))}
+
+
+def _notify_manager(pid: int) -> None:
+    with session() as db:
+        p = db.get(Proposal, pid)
+        lead = db.get(Lead, p.lead_id)
+        facts = _facts(db, p.lead_id)
+    who = facts.get("company") or lead.name or f"лид #{p.lead_id}"
+    names = ", ".join(catalog()[s]["name"]["ru"] for s in p.services)
+    money = " + ".join(x for x in (f"{_eur(p.monthly_eur)}/мес" if p.monthly_eur else "",
+                                   f"{_eur(p.once_eur)} разово" if p.once_eur else "") if x)
+    warn = []
+    if "budget_below_price" in p.flags:
+        warn.append(f"⚠ бюджет лида {facts.get('budget_eur_month')} €/мес ниже прайса")
+    if "no_email" in p.flags:
+        warn.append("⚠ почта лида не подтверждена: отправить пока нельзя")
+    url = f"{get_settings().public_base_url.rstrip('/')}/console#leads"
+    txt = (f"Предложение на проверку #{pid}: {who}\n{names}\n{money}\n" + "\n".join(warn) +
+           f"\n\n{p.body[:1500]}\n\nПанель: {url}")
+    try:
+        integrations.get("messenger").send("manager", txt, buttons=[("Отправить", f"prop:send:{pid}"),
+                                                                    ("Поправить", f"prop:edit:{pid}")])
+    except Exception:
+        log.exception("manager notification about proposal %s failed", pid)
+
+
+def save(pid: int, subject: str, body: str) -> dict:
+    """Менеджер поправил текст. Цена вне прайса не сохраняется (случай 2)."""
+    with session() as db:
+        p = db.get(Proposal, pid)
+        if p is None:
+            raise ProposalDenied("no such proposal")
+        if p.status not in OPEN:
+            raise ProposalDenied(f"proposal is {p.status}: nothing to edit")
+        bad = bad_prices(subject + "\n" + body, p.services)
+        if bad:
+            raise ProposalDenied("price not in the price list: " + ", ".join(_eur(x) for x in sorted(bad)))
+        p.subject, p.body, p.edited = subject.strip()[:300], body.strip()[:8000], True
+    return {"ok": True}
+
+
+def reject(pid: int, by: str) -> dict:
+    with session() as db:
+        p = db.get(Proposal, pid)
+        if p is None or p.status not in OPEN:
+            raise ProposalDenied("nothing to reject")
+        p.status, p.decided_by, p.decided_at = "rejected", by, datetime.now(UTC)
+    return {"ok": True, "status": "rejected"}
+
+
+def send(pid: int, by: str) -> dict:
+    """Одобрить и отправить. Повторное нажатие ничего не шлёт (случай 5)."""
+    from channels.email import send_to_lead
+    with session() as db:
+        p = db.get(Proposal, pid, with_for_update=True)
+        if p is None:
+            raise ProposalDenied("no such proposal")
+        if p.status == "sent":
+            return {"ok": True, "status": "sent", "already": True}
+        if p.status not in OPEN:
+            raise ProposalDenied(f"proposal is {p.status}")
+        bad = bad_prices(p.subject + "\n" + p.body, p.services)
+        if bad:
+            raise ProposalDenied("price not in the price list: " + ", ".join(_eur(x) for x in sorted(bad)))
+        emails = identity.channels_of(db, p.lead_id).get("email") or []
+        if not emails:
+            raise ProposalDenied("the lead has no confirmed email yet: the agent asks for it in the chat")
+        p.status = "sending"
+        lid, lang, subj, body, to = p.lead_id, p.lang, p.subject, p.body, emails[0]
+    with span("proposal", "send", lead_id=lid, proposal_id=pid, by=by) as s:
+        mid = send_to_lead(lid, to, body, lang, subject=subj, reply_to=[])
+        s.status = "ok" if mid else "error"
+    with session() as db:
+        p = db.get(Proposal, pid)
+        p.decided_by, p.decided_at = by, datetime.now(UTC)
+        if not mid:
+            p.status, p.error = "failed", "email was not sent: see Demo mailbox / traces; press Retry"
+            return {"ok": False, "status": "failed", "error": p.error}
+        p.status, p.email_message_id, p.error = "sent", mid, None
+        identity.add_message(db, lid, "email", "out", f"{subj}\n\n{body}",
+                             meta={"route": "proposal", "proposal_id": pid, "approved_by": by})
+        identity.set_fact(db, lid, "proposal_sent", f"{pid}|{','.join(p.services)}", source="proposals")
+        services, monthly, once = list(p.services), p.monthly_eur, p.once_eur
+    _tell_lead(lid, lang, to, services, monthly, once)
+    try:
+        from app import crm
+        crm.after_turn(lid)
+    except Exception:
+        log.exception("crm after proposal failed")
+    return {"ok": True, "status": "sent"}
+
+
+def _tell_lead(lid: int, lang: str, to: str, services: list[str], monthly: int, once: int) -> None:
+    """Короткая выжимка в канал, где лид пишет (случай 4 в плане: «в мессенджере у лида выжимка»)."""
+    en = lang == "en"
+    names = ", ".join(catalog()[s]["name"][lang] for s in services)
+    money = " + ".join(x for x in ((f"{'from' if en else 'от'} {_eur(monthly)}{'/month' if en else '/мес'}")
+                                    if monthly else "", f"{_eur(once)} {'one-off' if en else 'разово'}" if once
+                                    else "") if x)
+    user, _, dom = to.partition("@")
+    txt = (f"We have sent the proposal to {user[:2]}***@{dom}: {names}, {money}. Reply here or to the email "
+           "with any questions." if en else
+           f"Отправили предложение на почту {user[:2]}***@{dom}: {names}, {money}. Вопросы можно задать здесь или "
+           "ответом на письмо.")
+    with session() as db:
+        last = db.scalar(select(Message).where(Message.lead_id == lid, Message.direction == "in",
+                                               Message.channel != "email")
+                         .order_by(Message.created_at.desc(), Message.id.desc()).limit(1))
+        if last is None:
+            return
+        ch = last.channel
+        identity.add_message(db, lid, ch, "out", txt, meta={"route": "proposal_summary"})
+        tg = identity.channels_of(db, lid).get("telegram") or []
+    if ch == "telegram" and tg:
+        try:
+            from channels.telegram import Bot
+            st = get_settings()
+            if st.telegram_bot_token:
+                Bot(st.telegram_bot_token).send(tg[0], txt)
+        except Exception:
+            log.exception("telegram summary to lead %s failed", lid)
+
+
+def status_for_agent(facts_lead_id: int) -> str | None:
+    """Строка для подсказки модели: что с предложением (случай 13)."""
+    with session() as db:
+        p = db.scalar(select(Proposal).where(Proposal.lead_id == facts_lead_id)
+                      .order_by(Proposal.id.desc()).limit(1))
+        if p is None or p.status == "replaced":
+            return None
+        return {"pending": "drafted, a manager is reviewing it; it will come by email",
+                "failed": "drafted, a manager is reviewing it; it will come by email",
+                "sent": "sent by email", "rejected": "not sent: the manager will follow up personally",
+                "sending": "being sent by email"}.get(p.status)

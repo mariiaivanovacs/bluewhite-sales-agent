@@ -1,0 +1,141 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Демо: ассистент продаж для Blue White Agency</title>
+<link rel="stylesheet" href="/static/tokens.css">
+<style>
+
+  /* ---------- Copy of their B2B page (look only) ---------- */
+  /* Header measured from bluewhiteagency.com/ru/b2b-lead-generation (1512px viewport, 20.12.2026) */
+  .site-header { background: #fff; }
+  .site-header__in { max-width: 1240px; height: 79px; margin: 0 auto; padding: 0 20px; box-sizing: content-box; display: flex; align-items: center; }
+  .site-header .bw-logo { flex: none; }
+  .site-header .bw-logo img { width: 113px; height: 45px; }
+  .site-nav { display: flex; margin-left: 83px; }
+  .site-nav a { display: flex; align-items: center; gap: 6px; padding: 8px 16px; font-size: 16px; line-height: 24px; font-weight: 400; color: #09608E; text-decoration: none; white-space: nowrap; }
+  .site-nav a:hover { color: #3498CD; }
+  .site-nav svg { width: 16px; height: 16px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.35; stroke-linecap: round; stroke-linejoin: round; }
+  .site-lang { display: flex; gap: 14px; margin-left: auto; margin-right: 70px; font-size: 14px; }
+  .site-lang a { color: #7AB3D6; text-decoration: none; }
+  .site-lang a[aria-current] { color: #0B4A75; text-decoration: underline; text-underline-offset: 4px; }
+  .site-cta { flex: none; display: inline-flex; align-items: center; height: 49px; padding: 0 20px; box-sizing: border-box; border: 1px solid #3498CD; border-radius: 50px; color: #3498CD; font-size: 15px; font-weight: 500; text-decoration: none; white-space: nowrap; }
+  .site-cta:hover { background: #3498CD; color: #fff; }
+
+  /* Mobile header + menu measured from their site in a 386px frame (20.12.2026):
+     header 68px, logo 120x48 at 15px, burger 32px #3498CD at 15px from right;
+     menu: full-screen white, 31px sides, close 36px circle, rows 49px with #D5E6F2 lines */
+  .m-burger, .m-menu, #m-menu { display: none; }
+  .m-burger svg { width: 32px; height: 32px; display: block; fill: none; stroke: #3498CD; stroke-width: 3; stroke-linecap: round; }
+  .m-menu { position: fixed; inset: 0; z-index: 100; background: #fff; overflow-y: auto; padding: 22px 31px 30px; flex-direction: column; font-family: Montserrat, Arial, sans-serif; color: #0B4A75; }
+  .m-menu > * { flex: none; }
+  .m-menu__top { display: flex; justify-content: space-between; align-items: flex-start; }
+  .m-menu__top img { width: 120px; height: 48px; }
+  .m-close { width: 36px; height: 36px; margin-top: -8px; border: 1px solid #D5E6F2; border-radius: 50%; display: grid; place-items: center; cursor: pointer; color: #0B4A75; }
+  .m-close svg { width: 12px; height: 12px; stroke: currentColor; stroke-width: 2.4; stroke-linecap: round; }
+  .m-lang { display: flex; gap: 22px; margin: 24px 0 19px; font-size: 14px; }
+  .m-lang a { color: #7AB3D6; text-decoration: none; }
+  .m-lang a[aria-current] { color: #0B4A75; text-decoration: underline; text-underline-offset: 5px; }
+  .m-menu details { border-top: 1px solid #D5E6F2; }
+  .m-menu details:last-of-type { border-bottom: 1px solid #D5E6F2; }
+  .m-menu summary { list-style: none; display: flex; justify-content: space-between; align-items: center; padding: 15px 4px; font-size: 16px; line-height: 19px; cursor: pointer; }
+  .m-menu summary::-webkit-details-marker { display: none; }
+  .m-menu summary svg { width: 10px; height: 6px; fill: none; stroke: #0B4A75; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; transition: transform .2s; }
+  .m-menu details[open] summary svg { transform: rotate(180deg); }
+  .m-menu details a { display: block; padding: 8px 4px 8px 16px; font-size: 14px; color: #09608E; text-decoration: none; }
+  .m-menu details[open] { padding-bottom: 10px; }
+  .m-link { display: block; padding: 16px 4px 17px; font-size: 16px; color: #0B4A75; text-decoration: none; }
+  .m-cta { display: flex; justify-content: center; align-items: center; height: 39px; margin-top: 20px; border-radius: 50px; background: #3498CD; color: #fff; font-size: 15px; font-weight: 500; text-decoration: none; }
+  .m-social { display: flex; gap: 18px; margin-top: auto; padding-top: 40px; }
+  .m-social span { width: 50px; height: 50px; border-radius: 50%; background: #3498CD; display: grid; place-items: center; color: #fff; font: 700 18px/1 Arial, sans-serif; }
+  @media (max-width: 1180px) { .site-nav { margin-left: 24px; } .site-lang { margin-right: 24px; } }
+  .hero { background: radial-gradient(80% 60% at 50% 55%, #1b4f86 0%, var(--bw-navy-800) 60%); color: #fff; text-align: center; padding: 28px 7vw 56px; }
+  .crumbs { text-align: left; font-size: 12px; color: #c9d8e6; margin-bottom: 64px; }
+  .crumbs b { color: #fff; }
+  .hero h1 { font-size: var(--bw-fs-h1); letter-spacing: -0.06em; }
+  .hero h1 span { color: var(--bw-blue-100); }
+  .hero p { max-width: 620px; margin: 20px auto 28px; font-size: 14px; line-height: 1.6; color: #e3edf6; }
+  .hero small { display: block; margin-top: 14px; font-size: 12px; color: #c9d8e6; }
+  .stats { display: grid; grid-template-columns: repeat(4, 1fr); gap: 16px; margin-top: 56px; }
+  .stat { border: 1px solid #4D82D1; border-radius: var(--bw-r-card-sm); padding: 16px; }
+  .stat em { font-style: normal; font-size: 11px; color: #c9d8e6; display: block; }
+  .stat strong { font-size: 34px; font-weight: 500; letter-spacing: -0.04em; }
+  .prices { padding: 56px 7vw 120px; text-align: center; }
+  .prices h2 { font-size: var(--bw-fs-h2); color: var(--bw-blue-700); }
+  .prices h2 span { color: var(--bw-navy-900); display: block; }
+  .price-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 16px; margin-top: 32px; text-align: left; }
+  .price { padding: 20px; }
+  .price h3 { font-size: 20px; }
+  .price p { font-size: 13px; color: var(--bw-muted); margin: 8px 0 0; }
+  .price b { color: var(--bw-navy-900); font-size: 18px; }
+
+  
+  .demo-bar { position: fixed; left: 16px; bottom: 16px; z-index: 40; }
+  @media (max-width: 640px) { .demo-bar { position: absolute; top: 72px; left: 12px; bottom: auto; } .crumbs { margin-top: 44px; } }
+@media (max-width: 640px) {
+    .site-nav, .site-lang, .site-cta { display: none; }
+    .site-header__in { height: 68px; padding: 0 15px; justify-content: space-between; }
+    .site-header .bw-logo img { width: 120px; height: 48px; }
+    .m-burger { display: block; cursor: pointer; }
+    #m-menu:checked ~ .m-menu { display: flex; }
+    .hero { padding: 20px 20px 40px; }
+    .crumbs { margin-bottom: 32px; }
+    .stats { grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 32px; }
+    .stat strong { font-size: 24px; }
+    .price-grid { grid-template-columns: 1fr; }
+    .prices { padding: 40px 20px 120px; }
+    
+  }
+
+</style>
+</head>
+<body>
+<header class="site-header"><div class="site-header__in">
+  <a class="bw-logo" href="#"><img src="/static/assets/bw-logo.png" alt="Blue White Agency" width="113" height="45"></a>
+  <nav class="site-nav" aria-label="Site"><a href="#">Услуги<svg viewBox="-3 -5 16 16" aria-hidden="true"><path d="M1 1L5 5L9 1"/></svg></a><a href="#">Для кого<svg viewBox="-3 -5 16 16" aria-hidden="true"><path d="M1 1L5 5L9 1"/></svg></a><a href="#">Кейсы<svg viewBox="-3 -5 16 16" aria-hidden="true"><path d="M1 1L5 5L9 1"/></svg></a><a href="#">О нас</a><a href="#">Блог</a></nav>
+  <div class="site-lang"><a href="#" aria-current="true">RU</a><a href="#">LV</a><a href="#">ENG</a></div>
+  <a class="site-cta" href="#">Связаться с нами</a>
+  <label class="m-burger" for="m-menu" aria-label="Меню"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16M4 12h16M4 19h16"/></svg></label>
+</div>
+<input type="checkbox" id="m-menu" hidden>
+<div class="m-menu" role="dialog" aria-label="Меню">
+  <div class="m-menu__top"><img class="m-menu__logo" alt="BlueWhite"><label class="m-close" for="m-menu" aria-label="Закрыть"><svg viewBox="0 0 12 12" aria-hidden="true"><path d="M1 1l10 10M11 1L1 11"/></svg></label></div>
+  <div class="m-lang"><a href="#" aria-current="true">RU</a><a href="#">LV</a><a href="#">ENG</a></div>
+  <details><summary>Услуги<svg viewBox="0 0 10 6" aria-hidden="true"><path d="M1 1L5 5L9 1"/></svg></summary><a href="#">LinkedIn Outreach →</a><a href="#">Email Outreach →</a><a href="#">B2B-лидогенерация →</a><a href="#">Account-Based Marketing →</a><a href="#">AI-ассистенты →</a><a href="#">Автоматизация продаж →</a><a href="#">Go-to-Market →</a></details>
+  <details><summary>Для кого<svg viewBox="0 0 10 6" aria-hidden="true"><path d="M1 1L5 5L9 1"/></svg></summary><a href="#">B2B и профессиональные услуги →</a><a href="#">Производство и экспорт →</a><a href="#">SaaS и Tech →</a><a href="#">Выход на международные рынки →</a></details>
+  <details><summary>Кейсы<svg viewBox="0 0 10 6" aria-hidden="true"><path d="M1 1L5 5L9 1"/></svg></summary><a href="#">Все кейсы →</a><a href="#">B2B-аутрич: производство и SaaS →</a><a href="#">Маркетинг и реклама →</a></details>
+  <a class="m-link" href="#">О нас</a><a class="m-link" href="#">Блог</a>
+  <a class="m-cta" href="#">Связаться с нами</a>
+  <div class="m-social" aria-hidden="true"><span>f</span><span>ig</span><span>▶</span><span>in</span></div>
+</div>
+</header>
+
+<main>
+  <section class="hero">
+    <div class="crumbs">Главная / Услуги / <b>B2B-лидогенерация</b></div>
+    <h1>B2B-лидогенерация <span>в Европе</span></h1>
+    <p>BlueWhite Agency выстраивает исходящие продажи для B2B-компаний. Мы находим компании, которым нужен ваш продукт, выходим на лиц, принимающих решения, через LinkedIn и email и передаём вашему отделу продаж квалифицированные встречи.</p>
+    <a class="bw-btn bw-btn--primary" href="#">Обсудить проект <span class="bw-btn__arrow" aria-hidden="true">↗</span></a>
+    <small>Оценим ваш рынок, сделаем прогноз эффективности и подберём каналы за 30 минут. Бесплатно.</small>
+    <div class="stats">
+      <div class="stat"><em>Рост базы на</em><strong>+500</strong><em>потенциальных клиентов в месяц</em></div>
+      <div class="stat"><em>от</em><strong>10 встреч</strong><em>с квал. лидами в месяц</em></div>
+      <div class="stat"><em>уже</em><strong>15 лет</strong><em>в маркетинге</em></div>
+      <div class="stat"><em>у нас</em><strong>400+</strong><em>проектов</em></div>
+    </div>
+  </section>
+  <section class="prices">
+    <h2>Сколько стоит <span>B2B-лидогенерация</span></h2>
+    <div class="price-grid">
+      <div class="bw-card price"><h3>LinkedIn Outreach</h3><p>от <b>1 200 €</b> / мес</p></div>
+      <div class="bw-card price"><h3>Cold Email Outreach</h3><p>от <b>1 200 €</b> / мес</p></div>
+      <div class="bw-card price"><h3>LinkedIn + Email</h3><p>от <b>1 900 €</b> / мес</p></div>
+    </div>
+  </section>
+</main>
+<div class="demo-bar"><span class="demo-note">Demo by Maria Ivanova, not an official Blue White product</span></div>
+<script src="/widget.js" defer></script>
+</body>
+</html>

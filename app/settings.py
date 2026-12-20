@@ -1,0 +1,61 @@
+"""Настройки. Секреты только из окружения; в коде и репозитории только имена."""
+
+from functools import lru_cache
+from pathlib import Path
+from typing import Literal
+
+import yaml
+from pydantic_settings import BaseSettings, SettingsConfigDict
+
+ROOT = Path(__file__).resolve().parent.parent
+
+
+class Settings(BaseSettings):
+    model_config = SettingsConfigDict(env_file=ROOT / ".env", extra="ignore")
+
+    database_url: str = "postgresql+psycopg://bw:bw@127.0.0.1:5442/bw"
+    openai_api_key: str = ""
+    telegram_bot_token: str = ""
+    telegram_bot_username: str = ""
+    manager_chat_id: str = ""         # Telegram id менеджера (не секрет): уведомления и кнопки «Отправить»   # без @, появится в слайсе 5
+    public_base_url: str = "http://127.0.0.1:8160"
+    n8n_webhook_secret: str = ""
+    crm_mode: Literal["mock", "n8n"] = "mock"   # n8n = настоящая отправка в HubSpot через сценарий n8n
+    n8n_url: str = "http://n8n:5678"
+    hubspot_portal_id: str = ""                  # не секрет: нужен для ссылки «Открыть в HubSpot»
+    crm_min_score: int = 40
+    crm_inline: bool = False                     # True = синхронно (тесты); иначе в фоне после ответа
+    messenger_mode: Literal["mock", "telegram"] = "mock"  # telegram = уведомления менеджеру в MANAGER_CHAT_ID
+    calendar_mode: Literal["mock", "n8n"] = "mock"   # n8n = настоящий Cal.com через сценарий n8n
+    cal_username: str = "maria0van"                  # не секрет: публичная встреча в Cal.com
+    cal_event_slug: str = "bw-discovery"
+    meeting_tz: str = "Europe/Riga"                  # часы агентства; если пояс лида неизвестен, время по Риге
+    admin_password: str = ""   # пароль панели /console; пусто = открыта (только локально)
+
+    # Почта (слайс 6): отдельный демо-ящик Gmail, пароль приложения только в .env
+    mail_mode: Literal["mock", "gmail"] = "mock"
+    mail_address: str = ""
+    mail_app_password: str = ""
+    mail_display_name: str = "Blue White Agency · ассистент (демо)"
+    mail_poll_seconds: int = 120
+
+    integrations_mode: Literal["mock", "live"] = "mock"
+    llm_daily_spend_limit_usd: float = 2.0
+    rate_limit_per_ip_hour: int = 30
+    rate_limit_per_lead_day: int = 60
+    agent_paused: bool = False
+
+    # Модели OpenAI (Responses API). Меняются одной настройкой, код от модели не зависит.
+    primary_model: str = "gpt-6.2-sol"   # диалог и инструменты
+    light_model: str = "gpt-6-luna"      # классификатор, FAQ, короткие задачи
+    fallback_model: str = "gpt-6-luna"   # если основная недоступна
+
+
+@lru_cache
+def get_settings() -> Settings:
+    return Settings()
+
+
+@lru_cache
+def get_pricing() -> dict:
+    return yaml.safe_load((ROOT / "config" / "pricing.yaml").read_text())

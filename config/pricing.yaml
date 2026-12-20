@@ -1,0 +1,5 @@
+# USD за 1 млн токенов, Standard, контекст до 272K. Источник: developers.openai.com/api/docs/pricing (20.12.2026).
+# cached_input: цена входных токенов, взятых из кэша (они входят в input_tokens).
+gpt-6.2-sol:            {input: 2.00, cached_input: 0.10, output: 10.00}
+gpt-6-luna:             {input: 0.10, cached_input: 0.01, output: 0.50}
+text-embedding-3-small: {input: 0.02, cached_input: 0.02, output: 0}

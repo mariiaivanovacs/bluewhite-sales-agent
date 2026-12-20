@@ -1,0 +1,12 @@
+{
+  "mcpServers": {
+    "bluewhite": {
+      "command": "uv",
+      "args": ["run", "--directory", "/ABSOLUTE/PATH/TO/bluewhite_sales_agent", "python", "-m", "mcp_server"],
+      "env": {
+        "DATABASE_URL": "postgresql+psycopg://bw:<DB_PASSWORD>@127.0.0.1:5442/bw",
+        "OPENAI_API_KEY": "<only needed for kb_search>"
+      }
+    }
+  }
+}
