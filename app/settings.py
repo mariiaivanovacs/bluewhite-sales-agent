@@ -17,6 +17,7 @@ class Settings(BaseSettings):
     model_config = SettingsConfigDict(env_file=ROOT / ".env", extra="ignore")
 
     database_url: str = "postgresql+psycopg://bw:bw@127.0.0.1:5442/bw"
+    seller: Literal["bluewhite", "automation"] = "bluewhite"   # кого представляет бот (app/seller.py)
     openai_api_key: str = ""
     telegram_bot_token: str = ""
     telegram_bot_username: str = ""

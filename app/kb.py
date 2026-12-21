@@ -9,15 +9,16 @@ from pathlib import Path
 import tiktoken
 from sqlalchemy import delete, or_, select
 
-from app import guards
+from app import guards, seller
 from app.db import session
 from app.embeddings import Embedder, get_embedder
 from app.models import KbChunk, KbDocument
 from app.trace import span
 
-NAMESPACE = "bluewhite_public_site_v1"
-DOCS = "bluewhite_manager_docs_v1"  # документы менеджера (app/kb_docs.py): перезаливка сайта их не трогает
+NAMESPACE = seller.conf().get("namespace", "bluewhite_public_site_v1")
+DOCS = seller.conf().get("docs_namespace", "bluewhite_manager_docs_v1")  # документы менеджера (app/kb_docs.py): перезаливка сайта их не трогает
 CHUNK_TOKENS, OVERLAP_TOKENS = 400, 60
+CARD_KINDS = ("solution", "domain", "play", "integration", "price", "case", "process")
 TOP_K = 5
 THRESHOLD = 0.38  # подобран на живых вопросах: по теме от 0.40, не по теме до 0.34 (docs/kb_calibration.md)
 FAQ_BOOST = 0.05  # проверенные вручную цены выше обычного текста страницы
@@ -39,6 +40,8 @@ def chunk_page(page: dict) -> list[dict]:
             lines.append(ln)
         else:
             lines += [_enc.decode(ids[i:i + CHUNK_TOKENS]) for i in range(0, len(ids), CHUNK_TOKENS - OVERLAP_TOKENS)]
+    if not page["url"] and page["kind"] in CARD_KINDS:  # карточку не режем: цена не отрывается от условий
+        lines = ["\n".join(lines)]
     chunks, cur, cur_t = [], [], 0
     for ln in lines:
         t = ntok(ln) + 1
@@ -113,7 +116,7 @@ def search(query: str, top_k: int = TOP_K, threshold: float = THRESHOLD, lang: s
         spaces = [NAMESPACE, DOCS] if namespace == NAMESPACE else [namespace]
         q = (select(KbChunk, (1 - dist).label("score"), KbDocument.verified)
              .outerjoin(KbDocument, KbDocument.id == KbChunk.document_id).where(KbChunk.namespace.in_(spaces)))
-        if lang:
+        if lang and not seller.conf():   # карточки автоматизаций есть только на русском, ответ на языке клиента
             # документы менеджера ищем на любом языке: перевода у них нет, агент ответит на языке лида
             q = q.where(or_(KbChunk.lang == lang, KbChunk.document_id.is_not(None)))
         rows = db.execute(q.order_by(dist).limit(top_k * 4)).all()

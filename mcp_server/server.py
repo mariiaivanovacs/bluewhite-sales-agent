@@ -14,7 +14,7 @@ from mcp.server.mcpserver import MCPServer
 from mcp.server.mcpserver.exceptions import ToolError
 from pydantic import BaseModel, Field
 
-from app import tools
+from app import seller, tools
 from app.trace import span
 
 Role = Literal["guest", "manager"]
@@ -39,6 +39,9 @@ class LeadFacts(BaseModel):
     budget_eur_month: float | None = Field(None, ge=0, description="monthly marketing budget in EUR, only if stated")
     deal_size_eur: float | None = Field(None, ge=0, description="typical deal value of THEIR product in EUR")
     role: str | None = Field(None, description="the writer's role, e.g. owner, CEO, marketing manager")
+    process: str | None = Field(None, description="what they do by hand and want to automate, only if stated")
+    volume: str | None = Field(None, description="how many requests, bookings, sites or staff, as they said it")
+    current_tools: str | None = Field(None, description="programs they use now: CRM, calendar, messengers, spreadsheets")
     has_outbound_team: bool | None = None
     timeline_months: float | None = Field(None, ge=0, description="when they want to start, months from now")
     timezone: str | None = Field(None, description="IANA time zone, e.g. Europe/Berlin, only if they named "
@@ -86,6 +89,13 @@ def build_server(p: Principal) -> MCPServer:
     def kb_cases(industry: str, market: str | None = None, lang: Literal["ru", "en"] | None = None) -> dict:
         return call("kb_cases", tools.kb_cases, None, industry=industry[:200], market=(market or "")[:200] or None, lang=lang)
 
+    if seller.conf():
+        @srv.tool(description="Which automation to offer. Call as soon as you know their industry or the process. domain: the closest "
+                              "industry, null if none fits. solution: the type, null to see all types for that industry.")
+        def kb_solutions(domain: Literal["clinics", "property", "field_teams"] | None = None,
+                         solution: Literal["sales_assistant", "booking", "lead_intake", "team_control", "payments"] | None = None) -> dict:
+            return call("kb_solutions", tools.kb_solutions, None, domain=domain, solution=solution)
+
     @srv.tool(description="The lead card: facts, score, linked channels, message count.")
     def lead_get(lead_id: int | None = None) -> dict:
         return call("lead_get", tools.lead_get, target(lead_id))
@@ -126,14 +136,15 @@ def build_server(p: Principal) -> MCPServer:
         def email_request_code(email: str) -> dict:
             return call("email_request_code", tools.email_request_code, target(None), email=email[:255])
 
-        @srv.tool(description="Draft a written proposal (scope, stages, timeline, price from the price list) for a "
-                              "manager to review and send by email. Use when they ask for a proposal / offer / "
-                              "quote in writing, or after the call is booked and they want details. services: 1-2 "
-                              "ids from: linkedin_outreach, cold_email, linkedin_email, ai_sdr, ai_search, "
-                              "seo_audit, seo, website. goal: their goal in one sentence, in their words, without budget or prices.")
-        def proposal_draft(services: list[str], goal: str | None = None) -> dict:
-            return call("proposal_draft", tools.proposal_draft, target(None), services=services[:2],
-                        goal=(goal or "")[:400] or None)
+        if "proposal_draft" not in seller.conf().get("disabled_tools", []):
+            @srv.tool(description="Draft a written proposal (scope, stages, timeline, price from the price list) for a "
+                                  "manager to review and send by email. Use when they ask for a proposal / offer / "
+                                  "quote in writing, or after the call is booked and they want details. services: 1-2 "
+                                  "ids from: linkedin_outreach, cold_email, linkedin_email, ai_sdr, ai_search, "
+                                  "seo_audit, seo, website. goal: their goal in one sentence, in their words, without budget or prices.")
+            def proposal_draft(services: list[str], goal: str | None = None) -> dict:
+                return call("proposal_draft", tools.proposal_draft, target(None), services=services[:2],
+                            goal=(goal or "")[:400] or None)
 
         @srv.tool(description="Find up to 3 free times for the free 30-minute call with a manager. Use only when "
                               "the call is allowed or they agreed to a call / named a day. day = YYYY-MM-DD if they "
@@ -154,10 +165,11 @@ def build_server(p: Principal) -> MCPServer:
         def calendar_book(slot_id: str) -> dict:
             return call("calendar_book", tools.calendar_book, target(None), slot_id=str(slot_id)[:10])
 
-        @srv.tool(description="Create a one-time link (valid 15 minutes) that lets the lead continue this same "
-                              "conversation in Telegram or on the website.")
-        def channel_handoff_link(target_channel: Literal["telegram", "web"]) -> dict:
-            return call("channel_handoff_link", tools.channel_handoff_link, target(None), target=target_channel)
+        if "channel_handoff_link" not in seller.conf().get("disabled_tools", []):
+            @srv.tool(description="Create a one-time link (valid 15 minutes) that lets the lead continue this same "
+                                  "conversation in Telegram or on the website.")
+            def channel_handoff_link(target_channel: Literal["telegram", "web"]) -> dict:
+                return call("channel_handoff_link", tools.channel_handoff_link, target(None), target=target_channel)
 
     if p.role == "manager":
         @srv.tool(description="List recent active leads with score, company, market and handoff reason.")

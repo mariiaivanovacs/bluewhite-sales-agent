@@ -1,3 +1,4 @@
+import json
 import re
 from datetime import timedelta
 
@@ -7,7 +8,7 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 from sqlalchemy import text
 
-from app import admin, agent, control, identity, inside, live, tools
+from app import admin, agent, control, identity, inside, live, seller, tools
 from app.auth import client_ip
 from app.db import session
 from app.llm import spent_today
@@ -110,8 +111,16 @@ def history(body: HistoryIn):
 
 @app.get("/widget.js")
 def widget_js():
-    return FileResponse(WEB / "widget.js", media_type="application/javascript",
-                        headers={"Cache-Control": "no-cache"})
+    head = {"Cache-Control": "no-cache"}
+    if not (own := seller.conf()):
+        return FileResponse(WEB / "widget.js", media_type="application/javascript", headers=head)
+    texts = {lng: w | {"greeting": own["templates"]["greeting"][lng]} for lng, w in own["widget"].items()}
+    js = (WEB / "widget.js").read_text().replace("  }[LANG];\n", f"  }}[LANG];\n  Object.assign(T, {json.dumps(texts, ensure_ascii=False)}[LANG]);\n", 1)
+    for old, new in (("Demo by Maria Ivanova, not an official Blue White product", own["brand_en"]), (">BW<", ">Н<"),
+                     (".tg[hidden]{display:none}", ".tg{display:none!important}")):   # своего Telegram-бота у этого продавца пока нет
+        js = js.replace(old, new)
+    return Response(js,
+                    media_type="application/javascript", headers=head)
 
 
 @app.get("/console")
@@ -121,4 +130,4 @@ def console():  # сама страница без данных; данные о
 
 @app.get("/demo")
 def demo():
-    return FileResponse(WEB / "demo.html", headers={"X-Robots-Tag": "noindex", "Cache-Control": "no-cache"})
+    return FileResponse(WEB / ("automation.html" if seller.conf() else "demo.html"), headers={"X-Robots-Tag": "noindex", "Cache-Control": "no-cache"})

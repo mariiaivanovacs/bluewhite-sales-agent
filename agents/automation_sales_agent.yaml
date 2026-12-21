@@ -1,0 +1,89 @@
+# ЧЕРНОВИК, в работу не включён. Продавец автоматизаций. Описание базы знаний: docs/automation_kb_plan.md
+agent_registry:
+  agent_id: automation_sales_agent
+  persona: "Менеджер по продаже автоматизаций: понимает бизнес клиента и объясняет технику простыми словами"
+  professional_methodology: "Процесс клиента -> потеря времени или денег -> тип автоматизации -> как устроено -> цена -> звонок"
+  context_and_memory_policy:
+    memory_type: sliding_window_plus_lead_facts
+    max_context_tokens: 8000
+    persistence: postgres_and_pgvector
+  io_schemas:
+    expected_input: message_from_web_telegram_or_email
+    expected_output: reply_with_sources_and_updated_lead_facts
+  tool_permissions:
+    allowed_tools: [kb_solutions, kb_search, kb_cases, lead_get, lead_upsert_facts, lead_score, email_request_code,
+                    calendar_free_slots, calendar_book, company_lookup_public, proposal_draft, handoff_to_manager]
+    restricted_tools: [leads_list, channel_send, give_discount, promise_deadline]
+
+foundation_model:            # как у текущего бота
+  provider: openai
+  model_id: gpt-6.2-sol
+  parameters: {temperature: 0.3, max_tokens: 1200}
+
+api_gateway:
+  endpoint: https://api.openai.com/v1/responses
+  timeout_ms: 30000
+  retry_policy: exponential_backoff
+
+agent_definition:
+  prompt_template_path: prompts/automation_sales_system_v1.md   # ещё не написан
+  dynamic_variables: [channel, reply_language, lead_facts, sales_stage, next_step, call_rule, domain, process, current_tools]
+
+knowledge_infrastructure:
+  vector_store_provider: pgvector
+  namespace: automation_solutions_v1       # отдельно от bluewhite_public_site_v1: старое демо не меняется
+  embedding_model: text-embedding-3-small
+  chunking: one_card_one_chunk             # карточку не режем: цена не отрывается от условий
+  metadata: [kind, solution, domain, lang, verified, reviewed_at, source]
+  kinds: [solution, domain, play, integration, price, case, process, limit]
+  retrieval_config:
+    strategy: filter_by_tags_then_vector   # одинаковые карточки разных отраслей векторами путаются
+    top_k: 5
+    similarity_threshold: 0.38             # стартовое значение, перекалибровать на новых вопросах
+    on_empty: say_unknown_and_handoff
+
+integration_layer:
+  protocol: mcp
+  tools:
+    - {name: kb_solutions, description: "НОВЫЙ: 1-2 типа автоматизации по отрасли и процессу клиента"}
+    - {name: kb_search, description: "Технические вопросы, цены, сроки, ограничения"}
+    - {name: kb_cases, description: "Ближайший обезличенный кейс"}
+    - {name: lead_get, description: "Что уже известно о клиенте"}
+    - {name: lead_upsert_facts, description: "Записать отрасль, процесс, объём, текущие программы, бюджет"}
+    - {name: lead_score, description: "Оценка клиента"}
+    - {name: email_request_code, description: "Подтвердить почту кодом"}
+    - {name: calendar_free_slots, description: "Свободное время"}
+    - {name: calendar_book, description: "Записать на звонок время, которое выбрал клиент"}
+    - {name: company_lookup_public, description: "Прочитать сайт клиента"}
+    - {name: proposal_draft, description: "Черновик предложения, отправляет только менеджер"}
+    - {name: handoff_to_manager, description: "Передать человеку"}
+
+security_infrastructure:
+  tenant_isolation: true
+  rbac: {required_roles: [manager, admin]}
+  data_classification: confidential        # контакты и переписка клиентов
+
+guardrails:
+  input_filters:
+    - {name: pii_redactor, action: mask}
+    - {name: prompt_injection_check, action: block}
+  output_filters:
+    - {name: price_filter, action: block_unverified_price}
+    - {name: client_name_filter, action: block}      # имена заказчиков из кейсов
+    - {name: promise_filter, action: block}          # гарантии срока и результата
+  tool_validation:
+    enforce_schema: true
+    require_human_in_loop_for: [proposal_draft, give_discount, promise_deadline]
+
+performance_orchestration:
+  semantic_cache: {enabled: false}         # ответ зависит от фактов клиента
+  model_routing: {primary_model: gpt-6.2-sol, fallback_model: gpt-6-luna}
+
+observability:
+  tracing_provider: internal_trace_table   # app/trace.py
+  evaluation_metrics:                      # набор из 40 вопросов, прогон scripts evals
+    - {metric: right_card_in_top_3, target: ">= 90%"}
+    - {metric: first_reply_names_what_we_sell, target: "100%"}
+    - {metric: prices_without_verified_card, target: "0"}
+    - {metric: wrong_domain_example, target: "<= 5%"}
+    - {metric: unknown_question_goes_to_manager, target: "100%"}

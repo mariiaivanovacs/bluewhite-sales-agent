@@ -8,6 +8,8 @@
 import re
 from dataclasses import dataclass
 
+from app import seller
+
 STAGES = ("contact", "diagnosis", "qualify", "solution", "objections", "book", "booked", "nurture", "manager",
           "follow_up")
 SIGNALS = ("none", "wants_call", "wants_human", "not_ready", "declined_call", "objection", "complaint",
@@ -60,6 +62,8 @@ NEXT_STEP = {
                "will reply in this conversation.",
     "follow_up": "Answer what they asked first.",
 }
+NEXT_STEP |= seller.conf().get("next_step", {})
+SITUATION = "process" if seller.conf() else "market"   # без чего рано говорить о решении
 
 
 @dataclass
@@ -104,7 +108,7 @@ def base_stage(f: dict) -> tuple[str, list[str]]:
     """Этап только по фактам: что уже известно о бизнесе."""
     if not (_known(f, "niche") or _known(f, "company") or _known(f, "website")):
         return "contact", []
-    if not _known(f, "market"):
+    if not _known(f, SITUATION):
         return "diagnosis", []
     names = [name for k, name in (("budget_eur_month", "budget"), ("timeline_months", "timeline"),
                                   ("role", "their role / who decides")) if not _known(f, k)]

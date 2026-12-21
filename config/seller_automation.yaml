@@ -1,0 +1,44 @@
+# Второй режим бота: продаёт автоматизации от имени Марии. Включается переменной SELLER=automation.
+brand: "Мария Иванова · автоматизация"
+brand_en: "Maria Ivanova · automation"
+namespace: automation_solutions_v1
+docs_namespace: automation_manager_docs_v1
+prompt: automation_sales_system_v1.md
+objections: automation_objections_v1.md
+disabled_tools: [proposal_draft, channel_handoff_link]     # письменное предложение делает Мария
+triage:   # чем описываем продавца лёгкой модели
+  "a B2B marketing agency's sales chat": "the sales chat of a developer who builds business automation (bots, CRM links, booking, reports, payments)"
+  "price too high, bad past experience, domain/LinkedIn risk, why not hire their own SDR": "price too high, bad past experience, AI mistakes, data safety, why not take a ready-made service"
+  "SEO/link spam, ads; ": "SEO/link spam (but a person who ASKS for ads, SEO or a website for their own company is a client, never vendor_spam); "
+templates:
+  greeting: &hello
+    ru: "Здравствуйте! Я Ника, AI-помощница Марии Ивановой. Мы убираем ручную работу: боты и программы принимают заявки, записывают клиентов, собирают отчёты и передают данные в вашу CRM. Чем занимается ваша компания и что сейчас делаете вручную?"
+    en: "Hi! I'm Nika, Maria Ivanova's AI assistant. We remove manual work: bots and software that take requests, book clients, collect reports and pass data to your CRM. What does your company do, and what do you still do by hand?"
+    lv: "Labdien! Šeit Nika, Marijas Ivanovas MI asistente. Mēs noņemam roku darbu: boti un programmas pieņem pieteikumus, pieraksta klientus, vāc atskaites un nodod datus Jūsu CRM. Ar ko nodarbojas Jūsu uzņēmums, un ko joprojām darāt ar rokām?"
+  tg_start: *hello
+  injection:
+    ru: "Здесь можно обсудить только автоматизацию бизнеса: заявки, запись, отчёты, оплаты, CRM. Какой процесс хотите упростить?"
+    en: "This chat is only about business automation: requests, booking, reports, payments, CRM. Which process would you like to simplify?"
+    lv: "Šeit var runāt tikai par biznesa automatizāciju: pieteikumi, pieraksts, atskaites, maksājumi, CRM. Kuru procesu vēlaties vienkāršot?"
+  vendor_spam:
+    ru: "Спасибо за предложение. Этот чат для клиентов, поэтому коммерческие предложения здесь не рассматриваются."
+    en: "Thanks for reaching out. This chat is for clients, so vendor offers aren't handled here."
+    lv: "Paldies par piedāvājumu. Šī tērzēšana ir klientiem, tāpēc komercpiedāvājumus šeit neizskatām."
+  jobseeker:
+    ru: "Спасибо за интерес! Открытых вакансий сейчас нет, этот чат для клиентов."
+    en: "Thanks for your interest! There are no open positions now; this chat is for clients."
+    lv: "Paldies par interesi! Vakanču šobrīd nav, šī tērzēšana ir klientiem."
+  blocked_output:
+    ru: "Точный ответ на этот вопрос даст Мария, вопрос ей передан. Пока расскажите, какой процесс отнимает больше всего времени?"
+    en: "Maria will give you the exact answer; your question has been passed on. Meanwhile, which process takes the most time?"
+    lv: "Precīzu atbildi sniegs Marija, jautājums viņai ir nodots. Kurš process prasa visvairāk laika?"
+next_step:
+  contact: "Answer what they asked first and say in one sentence what we do. Then ask what their company does and what they still do by hand."
+  diagnosis: "Answer what they asked first. If their industry is known, call kb_solutions and name the ONE automation that fits it. Then ask which process costs them the most time or lost clients."
+  qualify: "Answer what they asked first. Say plainly which automation we would build for THEM (kb_solutions) and what changes in their day. Then ask ONE of the missing qualifiers ({missing}), or the card's own question."
+  solution: "Answer what they asked first. Then describe ONE fitting automation: what it does for them, the small first step from the card, and what we need from them."
+  book: "Answer what they asked first. Then suggest the free 30-minute process review call with Maria in one sentence and ask which day suits them. One offer, no pressure. If they already want a call or named a day, show times from calendar_free_slots; when they pick one, book it with calendar_book."
+widget:
+  ru: {title: "Ника · AI-помощница Марии", open: "Открыть чат об автоматизации", dialog: "Чат об автоматизации", teaser: "Что вы сейчас делаете вручную? Подскажу, что можно автоматизировать.", status: "AI, отвечает за несколько секунд", typing: "Ника печатает", legal: "Отвечает AI. Точную цену называет Мария после разбора."}
+  en: {title: "Nika · Maria's AI assistant", open: "Open the automation chat", dialog: "Automation chat", teaser: "What do you still do by hand? I'll tell you what can be automated.", typing: "Nika is typing", legal: "Answered by AI. Maria gives the exact price after a short review."}
+  lv: {title: "Nika · Marijas MI asistente", open: "Atvērt tērzēšanu", dialog: "Tērzēšana par automatizāciju", teaser: "Ko joprojām darāt ar rokām? Pastāstīšu, ko var automatizēt.", typing: "Nika raksta", legal: "Atbild MI. Precīzu cenu nosauc Marija pēc sarunas."}

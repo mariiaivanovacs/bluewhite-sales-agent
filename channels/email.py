@@ -23,7 +23,7 @@ from email.utils import make_msgid, parseaddr
 from bs4 import BeautifulSoup
 from sqlalchemy import select
 
-from app import agent, guards, identity, integrations, letters
+from app import agent, guards, identity, integrations, letters, seller
 from app.db import session
 from app.models import EmailMessage
 from app.settings import get_settings
@@ -56,11 +56,11 @@ def send_to_lead(lead_id: int, to: str, body: str, lang: str = "ru", subject: st
                  reply_to: list[str] | None = None, kind: str = "reply") -> str | None:
     """Отправить письмо лиду в его цепочке: текст и та же версия с оформлением (kind, app/letters.py). Сбой не теряется: трасса + сообщение менеджеру."""
     refs = reply_to if reply_to is not None else _thread_ids(lead_id)
-    subj = subject or SUBJECT.get(lang, SUBJECT["en"])
+    subj = subject or seller.brand(SUBJECT.get(lang, SUBJECT["en"]))
     if refs and not subj.lower().startswith("re:"):
         subj = "Re: " + subj
     with span("channel", "email_send", lead_id=lead_id, channel="email") as s:
-        sign = SIGNATURE.get(lang, SIGNATURE["en"])
+        sign = seller.brand(SIGNATURE.get(lang, SIGNATURE["en"]))
         full = letters.plain(body) + sign
         try:
             res = integrations.get("mailer", lead_id).send(to, subj, full, reply_to_ids=refs or None,

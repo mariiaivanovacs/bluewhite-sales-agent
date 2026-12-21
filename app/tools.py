@@ -10,7 +10,7 @@ import httpx
 from bs4 import BeautifulSoup
 from sqlalchemy import desc, func, select
 
-from app import identity, integrations, kb, net, scoring
+from app import identity, integrations, kb, net, scoring, seller
 from app.db import session
 from app.models import Lead, LeadFact, Message
 from app.ratelimit import allow_letter_to, hit
@@ -42,14 +42,22 @@ def kb_search(query: str, lang: str | None = None) -> dict:
     if not hits:
         return {"chunks": [], "note": "nothing relevant found: do not state prices; offer a manager"}
     # у файла менеджера ссылки нет: говорим модели, что источник надёжный (правило в промпте)
-    return {"chunks": [({"url": h["url"]} if h["url"] else {"source": "agency document added by a manager"})
+    return {"chunks": [({"url": h["url"]} if h["url"] else {"source": "our own card" if seller.conf() else "agency document added by a manager"})
                        | {"text": h["text"], "score": h["score"]} for h in hits]}
 
 
 # ---------------------------------------------------------------- карточка лида
 
+def kb_solutions(domain: str | None = None, solution: str | None = None) -> dict:
+    return seller.solutions_for(domain, solution)
+
+
 def kb_cases(industry: str, market: str | None = None, lang: str | None = None) -> dict:
     """Кейсы агентства, близкие по отрасли и отдельно по рынку: одним запросом близкий кейс не находился."""
+    if seller.conf():
+        done = [{"title": c["title"], "text": c["text"]} for c in seller.cards()["cases"] if c.get("ready")]   # их мало: отдаём все
+        return {"chunks": done, "note": "Maria's real projects. Use the ONE closest to them; if none is from their industry, say so. Client "
+                "names are not disclosed." if done else "no published examples: say Maria will show them on the call; never invent one"}
     got: dict[str, dict] = {}
     for q in (industry, market):
         for h in kb.cases(q, lang=lang) if (q or "").strip() else []:
@@ -209,7 +217,7 @@ def email_request_code(lead_id: int, email: str) -> dict:
                          .get(e.reason, e.reason)) from e
     from channels.email import send_to_lead
     subj, body = CODE_MAIL[lang]
-    if not send_to_lead(lead_id, to, body.format(code=code), lang, subject=subj, reply_to=[], kind="code"):
+    if not send_to_lead(lead_id, to, body.format(code=code), lang, subject=seller.brand(subj), reply_to=[], kind="code"):
         raise ToolDenied("email could not be sent; the manager was notified")
     return {"sent_to": _mask(to), "expires_minutes": 15,
             "next": "ask them to type the 6-digit code from the email here; do not ask for it in any other way"}

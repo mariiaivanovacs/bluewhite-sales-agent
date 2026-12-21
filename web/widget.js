@@ -191,6 +191,7 @@
   function esc(s) { return s.replace(/[&<>"']/g, function (c) { return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]; }); }
   function inline(s) {
     return esc(s)
+      .replace(/\d+(?:[ \u00a0]\d{3})*(?:[–-]\d+(?:[ \u00a0]\d{3})*)? €/g, function (m) { return '<span style="white-space:nowrap">' + m + "</span>"; })  // сумма не рвётся между строк
       .replace(/\*\*([^*]+)\*\*/g, "<b>$1</b>")
       .replace(/\[([^\]]+)\]\((https?:\/\/[^\s)]+)\)/g, '<a href="$2" target="_blank" rel="noopener noreferrer">$1</a>')
       .replace(/(^|[\s(])(https?:\/\/[^\s<)]+)/g, function (m, pre, url) {

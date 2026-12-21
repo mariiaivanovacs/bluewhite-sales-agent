@@ -3,8 +3,10 @@
 
 import re
 
+from app import seller
+
 FACT_KEYS = ("name", "company", "website", "niche", "is_b2b", "market", "budget_eur_month", "deal_size_eur",
-             "role", "has_outbound_team", "timeline_months", "expects_guarantees", "wants_free_work", "timezone")
+             "role", "process", "volume", "current_tools", "has_outbound_team", "timeline_months", "expects_guarantees", "wants_free_work", "timezone")
 
 MARKETS = re.compile(
     r"\b(eu|uk|us|usa)\b|europ|европ|german|deutsch|герман|brit|англи|великобрит|франц|franc|spain|испан"
@@ -45,6 +47,21 @@ def score(facts: dict) -> tuple[int, list[str]]:
         pts += n
         why.append(f"{n:+d} {reason}")
 
+    if seller.conf():   # автоматизации: важны процесс и объём, а не рынок и свой outbound
+        for key, n, reason in (("process", 25, "назван процесс"), ("volume", 15, "назван объём"),
+                               ("current_tools", 10, "названы программы"), ("budget_eur_month", 20, "назван бюджет")):
+            if facts.get(key) not in (None, "", "null"):
+                add(n, reason)
+        if LEADER.search(facts.get("role") or ""):
+            add(20, "пишет владелец или руководитель")
+        if (t := _num(facts.get("timeline_months"))) is not None and t <= 3:
+            add(10, "срок до 3 месяцев")
+        if _bool(facts.get("expects_guarantees")):
+            add(-15, "ждёт гарантий результата")
+        if _bool(facts.get("wants_free_work")):
+            add(-15, "просит бесплатную работу")
+        return max(0, min(100, pts)), why
+
     b2b = _bool(facts.get("is_b2b"))
     budget = _num(facts.get("budget_eur_month"))
     deal = _num(facts.get("deal_size_eur"))
@@ -80,7 +97,8 @@ def score(facts: dict) -> tuple[int, list[str]]:
     return max(0, min(100, pts)), why
 
 
-EN = {"чек от 5 000 €": "deal size from 5 000 €", "нет своего outbound-отдела": "no outbound team of their own",
+EN = {"назван процесс": "process named", "назван объём": "volume named", "названы программы": "current tools named",
+      "назван бюджет": "budget named", "чек от 5 000 €": "deal size from 5 000 €", "нет своего outbound-отдела": "no outbound team of their own",
       "бюджет от 1 200 €/мес": "budget from 1 200 €/mo", "рынок ЕС/UK/США": "EU/UK/US market",
       "пишет владелец или руководитель": "owner or executive", "срок до 3 месяцев": "starts within 3 months",
       "B2C с малым бюджетом": "B2C with a small budget", "ждёт гарантий результата": "expects guaranteed results",

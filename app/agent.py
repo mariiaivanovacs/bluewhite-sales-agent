@@ -26,7 +26,7 @@ from mcp import Client
 from sqlalchemy import func, select
 from sqlalchemy import text as sql
 
-from app import crm, guards, identity, integrations, scoring, stages, tools
+from app import crm, guards, identity, integrations, scoring, seller, stages, tools
 from app.db import session
 from app.llm import LLM, BudgetExceeded
 from app.models import LeadFact, Message, VerificationCode
@@ -36,8 +36,8 @@ from app.trace import request_id, span
 from mcp_server.server import Principal, build_server
 
 log = logging.getLogger("agent")
-PROMPT = ((ROOT / "prompts" / "sales_agent_system_v1.md").read_text() + "\n\n"
-          + (ROOT / "prompts" / "objections_v1.md").read_text())
+PROMPT = ((ROOT / "prompts" / seller.conf().get("prompt", "sales_agent_system_v1.md")).read_text() + "\n\n"
+          + (ROOT / "prompts" / seller.conf().get("objections", "objections_v1.md")).read_text())
 HISTORY_MESSAGES = 20
 MAX_TOOL_ROUNDS = 6
 KEEP_OVER_LIMIT = 20   # сколько сообщений сверх лимита адреса в сутки всё же сохраняем в ленту знакомого клиента
@@ -73,6 +73,8 @@ TRIAGE_PROMPT = (
     "no = mainly to private people: flats to individual buyers, salons, clinics, consumer online shops; a manufacturer is "
     "yes unless they say they sell to private people; unknown = the message does not say what their company does."
 )
+for _a, _b in seller.conf().get("triage", {}).items():
+    TRIAGE_PROMPT = TRIAGE_PROMPT.replace(_a, _b)
 
 
 @dataclass
@@ -273,6 +275,8 @@ class McpTools:
     def _observe(self, name: str, out: dict) -> None:
         if name in ("channel_handoff_link", "calendar_free_slots", "calendar_book"):
             self.links.append(json.dumps(out, ensure_ascii=False))
+        if name == "kb_solutions":
+            self.doc_texts.append(json.dumps(out, ensure_ascii=False))
         if name in ("kb_search", "kb_cases"):
             for ch in out.get("chunks", []):
                 (self.kb_texts if ch.get("url") else self.doc_texts).append(ch["text"])
@@ -312,7 +316,7 @@ def handle(channel: str, external_id: str, text: str, ip: str | None = None, llm
 
 
 # инструменты, которые ничего не делают для клиента: читают или записывают его же слова
-QUIET_TOOLS = {"kb_search", "kb_cases", "lead_get", "lead_upsert_facts", "lead_score", "company_lookup_public",
+QUIET_TOOLS = {"kb_solutions", "kb_search", "kb_cases", "lead_get", "lead_upsert_facts", "lead_score", "company_lookup_public",
                "calendar_free_slots"}
 
 

@@ -9,7 +9,7 @@ import unicodedata
 from functools import lru_cache
 
 from app import lang as lang_mod
-from app import prices
+from app import prices, seller
 from app.settings import ROOT
 
 MAX_INPUT_CHARS = 4000
@@ -287,7 +287,7 @@ _SAID_TO_CLIENTS = ("market assessment call", "a time below or name")
 
 @lru_cache(maxsize=1)
 def _prompt_shingles() -> frozenset[tuple[str, ...]]:
-    words = re.findall(r"\w+", (ROOT / "prompts" / "sales_agent_system_v1.md").read_text().lower())
+    words = re.findall(r"\w+", (ROOT / "prompts" / seller.conf().get("prompt", "sales_agent_system_v1.md")).read_text().lower())
     grams = (tuple(words[i:i + 8]) for i in range(len(words) - 7))
     return frozenset(g for g in grams if not any(s in " ".join(g) for s in _SAID_TO_CLIENTS))
 
@@ -309,7 +309,7 @@ SOFT_PROBLEMS = {"gendered", "informal", "pushy_call"}  # исправляем �
 
 _SERVICE_TEXT = re.compile(r"\{\s*[\"'][\w ]+[\"']\s*:|[\"']\w+[\"']\s*:\s*[\[{\"']|\ufeff|<\|[\w ]+\|>|</?(?:tool|function)[\w:-]*"
                            r"|\bto=\w+|\b(?:functions|multi_tool_use)\.\w+|```|\b(?:slot_id|lead_upsert_facts|lead_get|lead_score|"
-                           r"kb_search|kb_cases|calendar_free_slots|calendar_book|handoff_to_manager|email_request_code|"
+                           r"kb_search|kb_cases|kb_solutions|calendar_free_slots|calendar_book|handoff_to_manager|email_request_code|"
                            r"proposal_draft|company_lookup_public|channel_\w+)\b", re.IGNORECASE)
 
 
@@ -333,7 +333,10 @@ def check_output(reply: str, lang: str, found: list[str], may_offer_call: bool =
         problems.append("foreign_contact")
     if links is not None and foreign_links(reply, [*found, *docs, *said, *links]):
         problems.append("foreign_link")
-    problems += prices.check(reply, found, said, docs)
+    money = prices.check(reply, found, said, docs)
+    if seller.conf():   # прайс агентства здесь ни при чём; скидки и суммы словами запрещены так же
+        money = [p for p in money if p.startswith(("price_in_words", "discount"))] + seller.price_problems(reply, said)
+    problems += money
     if has_promise(reply):
         problems.append("guarantee")
     if wrong_language(reply, lang):
@@ -448,4 +451,6 @@ TEMPLATES_LV = {
 
 
 def template(name: str, lang: str) -> str:
-    return TEMPLATES_LV[name] if lang == "lv" else TEMPLATES[name]["en" if lang == "en" else "ru"]
+    if own := seller.conf().get("templates", {}).get(name):
+        return own.get(lang) or own["ru"]
+    return seller.brand(TEMPLATES_LV[name] if lang == "lv" else TEMPLATES[name]["en" if lang == "en" else "ru"])
