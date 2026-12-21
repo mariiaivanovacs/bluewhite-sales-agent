@@ -96,7 +96,7 @@ def test_case9_retries_then_fails_visibly_and_notifies_once(_crm):
     notes = [c for c in integrations.get("messenger").calls if "HubSpot" in c[1]["text"]]
     assert len(notes) == 1
     _crm.fail_next = 0
-    c = TestClient(app)
+    c = TestClient(app, headers={"X-BW-Panel": "1"})
     assert c.post(f"/api/admin/leads/{lid}/crm-sync").json()["status"] == "ok"   # кнопка «Повторить»
     assert c.get(f"/api/admin/leads/{lid}").json()["crm"]["status"] == "ok"
     assert c.post("/api/admin/leads/999999/crm-sync").status_code == 404

@@ -43,7 +43,9 @@ def kb_search(query: str, lang: str | None = None) -> dict:
         hits = kb.search(query)  # на этом языке нет -> ищем на любом
     if not hits:
         return {"chunks": [], "note": "nothing relevant found: do not state prices; offer a manager"}
-    return {"chunks": [{"url": h["url"], "text": h["text"], "score": h["score"]} for h in hits]}
+    # у файла менеджера ссылки нет: говорим модели, что источник надёжный (правило в промпте)
+    return {"chunks": [({"url": h["url"]} if h["url"] else {"source": "agency document added by a manager"})
+                       | {"text": h["text"], "score": h["score"]} for h in hits]}
 
 
 # ---------------------------------------------------------------- карточка лида
@@ -63,7 +65,11 @@ def lead_upsert_facts(lead_id: int, facts: dict) -> dict:
         from app.meetings import valid_tz
         facts = {**facts, "timezone": valid_tz(facts.get("timezone"))}
     with session() as db:
+        lid = identity._active(db, lead_id).id
+        fixed = set(db.scalars(select(LeadFact.key).where(LeadFact.lead_id == lid, LeadFact.source == "manager")))
         for k, v in facts.items():
+            if k in fixed:
+                continue  # менеджер поправил руками: его значение агент не меняет
             if k in scoring.FACT_KEYS and v not in (None, ""):
                 val = str(v).lower() if isinstance(v, bool) else str(v)
                 identity.set_fact(db, lead_id, k, val[:500], source="agent")
@@ -157,7 +163,7 @@ def _lang(lead_id: int) -> str:
     from app import guards
     with session() as db:
         last = [m.text for m in identity.thread(db, lead_id, last=6) if m.direction == "in"]
-    return guards.detect_lang(last[-1]) if last else "ru"
+    return guards.lang_of(last)
 
 
 def _mask(email: str) -> str:

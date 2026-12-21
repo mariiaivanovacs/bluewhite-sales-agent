@@ -123,12 +123,24 @@ def redact_sensitive(text: str) -> tuple[str, list[str]]:
     return t, sorted(set(kinds))
 
 
+_NOT_WORDS = re.compile(r"\S+@\S+|https?://\S+|www\.\S+|\b[\w.-]+\.(?:com|lv|de|eu|io|ru|example)\b", re.IGNORECASE)
+
+
 def detect_lang(text: str, default: str = "ru") -> str:
-    letters = [c for c in text if c.isalpha()]
-    if not letters:
+    letters = [c for c in _NOT_WORDS.sub(" ", text) if c.isalpha()]
+    if len(letters) < 6:  # почта, код, «ok»: язык не понять, берём язык разговора
         return default
     cyr = sum("а" <= c.lower() <= "я" or c.lower() == "ё" for c in letters)
     return "ru" if cyr / len(letters) >= 0.3 else "en"
+
+
+def lang_of(texts: list[str], default: str = "ru") -> str:
+    """Язык разговора: последнее сообщение лида, по которому язык можно понять."""
+    for t in reversed(texts):
+        got = detect_lang(t, default="?")
+        if got != "?":
+            return got
+    return default
 
 
 # ---------------------------------------------------------------- выход: цены
@@ -159,6 +171,23 @@ def amounts(text: str) -> set[int]:
             if v is not None:
                 out.add(v)
     return out
+
+
+_OTHER_MONEY = re.compile(r"[$£₽]\s?\d[\d\s.,]*|\d[\d\s.,]*\s?(?:[$£₽]|usd\b|gbp\b|руб\w*)", re.IGNORECASE)
+_DISCOUNT = re.compile(r"скидк|discount|% off", re.IGNORECASE)
+UNVERIFIED = "[цена не подтверждена]"
+
+
+def mask_prices(text: str) -> str:
+    """Убрать суммы и скидки из документа, который менеджер ещё не отметил проверенным."""
+    out = []
+    for line in (text or "").split("\n"):
+        for rx in (*_PRICE, _OTHER_MONEY):
+            line = rx.sub(UNVERIFIED, line)
+        if _DISCOUNT.search(line):
+            line = re.sub(r"\d+(?:[.,]\d+)?\s?%", UNVERIFIED, line)
+        out.append(line)
+    return "\n".join(out)
 
 
 @lru_cache
@@ -235,9 +264,14 @@ def _prompt_shingles() -> frozenset[tuple[str, ...]]:
 
 def leaks_prompt(reply: str) -> bool:
     """8 слов подряд из системных инструкций в ответе = модель пересказывает свои правила."""
+    return bool(leaked_words(reply))
+
+
+def leaked_words(reply: str) -> str:
+    """Первые 8 слов подряд, совпавшие с инструкцией (для трассы: видно, что именно сочли утечкой)."""
     words = re.findall(r"\w+", (reply or "").lower())
     sh = _prompt_shingles()
-    return any(tuple(words[i:i + 8]) in sh for i in range(len(words) - 7))
+    return next((" ".join(words[i:i + 8]) for i in range(len(words) - 7) if tuple(words[i:i + 8]) in sh), "")
 
 
 SOFT_PROBLEMS = {"gendered", "pushy_call"}  # исправляем повтором, но ответ не блокируем
@@ -296,6 +330,8 @@ TEMPLATES = {
     "paused": {"ru": "Демо временно на паузе. Оставьте email или телефон, и менеджер агентства свяжется с вами.",
                "en": "The demo is paused for now. Leave your email or phone and an agency manager will get "
                      "back to you."},
+    "on_hold": {"ru": "Дальше с вами продолжит менеджер агентства, ваше сообщение ему передано. Он ответит здесь же.",
+                "en": "An agency manager is taking over from here and has your message. They'll reply right here."},
     "sensitive": {"ru": "Пожалуйста, не присылайте в чат номера карт, пароли и документы: они не нужны для "
                         "консультации, поэтому мы их удалили и не сохранили.",
                   "en": "Please don't send card numbers, passwords or ID documents in this chat: they aren't "

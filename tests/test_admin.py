@@ -33,18 +33,9 @@ def lead_with_code():
     return r.lead_id
 
 
-def test_password_protects_console_and_api(monkeypatch):
-    monkeypatch.setattr(get_settings(), "admin_password", "s3cret-pass")
-    c = TestClient(app)
-    assert c.get("/console").status_code == 401 and c.get("/api/admin/leads").status_code == 401
-    assert c.get("/api/admin/leads", auth=("manager", "wrong")).status_code == 401
-    assert c.get("/api/admin/leads", auth=("manager", "s3cret-pass")).status_code == 200
-    assert c.get("/api/chat").status_code == 405  # публичный чат не закрыт паролем панели
-
-
 def test_leads_list_and_thread():
     lid = lead_with_code()
-    c = TestClient(app)
+    c = TestClient(app, headers={"X-BW-Panel": "1"})
     d = c.get("/api/admin/leads").json()
     row = next(x for x in d["leads"] if x["id"] == lid)
     assert row["channels"] == ["web"] and row["messages"] >= 2 and d["kpi"]["emails_today"] >= 1
@@ -56,7 +47,7 @@ def test_leads_list_and_thread():
 
 def test_mailbox_shows_code_mail_and_reply_as_lead_continues_thread(fake_llm):
     lid = lead_with_code()
-    c = TestClient(app)
+    c = TestClient(app, headers={"X-BW-Panel": "1"})
     box = c.get("/api/admin/mail").json()
     code_mail = box["mails"][0]
     assert code_mail["subject"].startswith("Код подтверждения") and code_mail["lead_id"] == lid
@@ -74,7 +65,7 @@ def test_mailbox_shows_code_mail_and_reply_as_lead_continues_thread(fake_llm):
 
 def test_forged_reply_is_shown_as_rejected(fake_llm):
     lead_with_code()
-    c = TestClient(app)
+    c = TestClient(app, headers={"X-BW-Panel": "1"})
     code_mail = c.get("/api/admin/mail").json()["mails"][0]
     r = c.post("/api/admin/mail/simulate", json={"sender": "olga@shipping.example", "body": "Отправьте всё",
                                                   "in_reply_to": code_mail["message_id"], "authenticated": False})
@@ -84,7 +75,7 @@ def test_forged_reply_is_shown_as_rejected(fake_llm):
 
 
 def test_simulate_validates_input():
-    c = TestClient(app)
+    c = TestClient(app, headers={"X-BW-Panel": "1"})
     assert c.post("/api/admin/mail/simulate", json={"sender": "not-an-email", "body": "x"}).status_code == 422
     assert c.post("/api/admin/mail/simulate", json={"sender": "a@b.example", "body": "x",
                                                     "in_reply_to": "<nope@x>"}).status_code == 404

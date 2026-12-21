@@ -24,7 +24,7 @@
       typing: "Ассистент печатает", error: "Не удалось отправить. Проверьте соединение и попробуйте ещё раз.",
       today: "Сегодня", source: "Источник", dialog: "Чат с ассистентом Blue White",
       pick: "Выберите время для созвона", booked: "Встреча назначена", video: "Ссылка на видеовстречу",
-      invite: "Приглашение отправлено на вашу почту"
+      invite: "Приглашение отправлено на вашу почту", manager: "Менеджер"
     },
     en: {
       title: "Blue White · assistant", status: "AI, replies instantly", open: "Open chat with the Blue White assistant",
@@ -39,7 +39,7 @@
       typing: "Assistant is typing", error: "Couldn't send. Check your connection and try again.",
       today: "Today", source: "Source", dialog: "Chat with the Blue White assistant",
       pick: "Pick a time for the call", booked: "Meeting booked", video: "Video call link",
-      invite: "The invitation was sent to your email"
+      invite: "The invitation was sent to your email", manager: "Manager"
     }
   }[LANG];
 
@@ -141,7 +141,7 @@
 
   var $ = function (s) { return root.querySelector(s); };
   var launcher = $(".launcher"), panel = $(".panel"), body = $(".body"), form = $("form"), ta = $("textarea"), btn = $(".send");
-  var loaded = false, busy = false, tg = $(".tg");
+  var loaded = false, busy = false, tg = $(".tg"), seen = {};
 
   // ---------- продолжить в Telegram: одноразовая ссылка на 15 минут
   tg.addEventListener("click", function () {
@@ -186,10 +186,11 @@
     return out.join("");
   }
   function hhmm(d) { return ("0" + d.getHours()).slice(-2) + ":" + ("0" + d.getMinutes()).slice(-2); }
-  function add(dir, text, at, chan) {
+  function add(dir, text, at, chan, by) {
     var el = document.createElement("div");
     el.className = "msg " + (dir === "in" ? "lead" : "bot");
     var tag = chan && chan !== "web" ? '<span class="chan">' + (chan === "telegram" ? T.tgLabel : esc(chan)) + "</span>" : "";
+    if (by === "manager") tag = '<span class="chan">' + T.manager + "</span>" + tag;
     el.innerHTML = (dir === "in" ? "<p>" + esc(text).replace(/\n/g, "<br>") + "</p>" : render(text)) + "<time>" + hhmm(at || new Date()) + tag + "</time>";
     body.appendChild(el);
     body.scrollTop = body.scrollHeight;
@@ -226,14 +227,42 @@
     fetch(API + "/api/history?session_id=" + SID).then(function (r) { return r.json(); }).then(function (d) {
       var msgs = (d && d.messages) || [];
       if (!msgs.length) { add("out", T.greeting); return; }
-      msgs.forEach(function (m) { add(m.direction, m.text, new Date(m.at), m.channel); if (m.direction === "out") { slots(m.slots); meeting(m.meeting); } });
+      msgs.forEach(function (m) { seen[m.id] = 1; add(m.direction, m.text, new Date(m.at), m.channel, m.by); if (m.direction === "out") { slots(m.slots); meeting(m.meeting); } });
       if (msgs[msgs.length - 1].direction === "in") slots(null);  // на старые кнопки уже ответили
       if (msgs.some(function (m) { return m.direction === "in"; })) tg.hidden = false;
     }).catch(function () { add("out", T.greeting); });
   }
 
+  // ---------- ответ менеджера и всё, что пришло без нашего вопроса
+  function poll() {
+    if (busy || panel.hidden || document.hidden) return;
+    fetch(API + "/api/history?session_id=" + SID).then(function (r) { return r.json(); }).then(function (d) {
+      if (busy) return;  // ответ на наш вопрос уже в пути: заберём в следующий раз
+      ((d && d.messages) || []).forEach(function (m) {
+        if (seen[m.id]) return;
+        seen[m.id] = 1;
+        if (m.greeting || (m.direction === "in" && m.channel === "web")) return;  // уже на экране
+        add(m.direction, m.text, new Date(m.at), m.channel, m.by);
+        if (m.direction === "out") { slots(m.slots); meeting(m.meeting); }
+      });
+    }).catch(function () {});
+  }
+  // Вебсокет только говорит «есть новое», сообщения берём обычным запросом. Нет связи: опрос, как раньше.
+  var sock = null, up = false, wait = 1000;
+  function hello() { if (up) sock.send(JSON.stringify({ sid: SID })); }
+  function connect() {
+    if (sock) return;
+    try { sock = new WebSocket((API || location.origin).replace(/^http/, "ws") + "/api/live"); } catch (e) { return; }
+    sock.onopen = function () { up = true; wait = 1000; hello(); };
+    sock.onmessage = poll;
+    sock.onclose = function () { sock = null; up = false; if (!panel.hidden) setTimeout(connect, wait); wait = Math.min(wait * 2, 30000); };
+  }
+  setInterval(function () { if (!up) { poll(); if (!panel.hidden) connect(); } }, 4000);
+  setInterval(poll, 60000);
+  document.addEventListener("visibilitychange", poll);
+
   function open() {
-    launcher.hidden = true; panel.hidden = false; load();
+    launcher.hidden = true; panel.hidden = false; load(); connect();
     setTimeout(function () { ta.focus(); }, 30);
   }
   function close() { panel.hidden = true; launcher.hidden = false; $(".fab").focus(); }
@@ -264,10 +293,13 @@
       if (!r.ok) throw new Error("HTTP " + r.status);
       return r.json();
     }).then(function (d) {
-      typing.remove(); add("out", d.reply); slots(d.slots); meeting(d.meeting); tg.hidden = false;
+      typing.remove(); tg.hidden = false;
+      (d.ids || []).forEach(function (id) { seen[id] = 1; });
+      if (!d.reply) return;  // разговор ведёт менеджер: его ответ придёт через poll
+      add("out", d.reply); slots(d.slots); meeting(d.meeting);
     }).catch(function () {
       typing.remove(); note("err", T.error); ta.value = text; grow();
-    }).finally(function () { busy = false; btn.disabled = false; ta.focus(); });
+    }).finally(function () { busy = false; btn.disabled = false; ta.focus(); hello(); });  // после первого сообщения у разговора появился лид
   });
 
   if (location.hash === "#chat") open();

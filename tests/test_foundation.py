@@ -65,3 +65,12 @@ def test_mock_crm_same_email_is_same_contact():
     a = crm.sync({"contact": {"email": "a@b.c"}, "deal": {"dealname": "x"}})
     b = crm.sync({"contact": {"email": "a@b.c"}, "deal": {"dealname": "x"}, "deal_id": a["deal_id"]})
     assert a["contact_id"] == b["contact_id"] and a["deal_id"] == b["deal_id"]
+
+
+def test_language_sticks_when_message_is_only_an_email_or_code():
+    from app import guards
+    assert guards.detect_lang("sales@baltic-coldchain.example", default="?") == "?"
+    assert guards.detect_lang("123456", default="?") == "?"
+    assert guards.lang_of(["Добрый день, пришлите предложение", "sales@baltic-coldchain.example"]) == "ru"
+    assert guards.lang_of(["Hi, please send a proposal", "482913"]) == "en"
+    assert guards.lang_of(["ok"]) == "ru"

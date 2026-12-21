@@ -56,13 +56,17 @@ def eligible(facts: dict) -> tuple[bool, str]:
     return False, f"score {score} < {get_settings().crm_min_score}"
 
 
-def build(lead_id: int) -> tuple[dict | None, str, dict]:
-    """Вернуть (данные для CRM или None, причина, факты). В CRM уходит только нужное, без переписки."""
-    with session() as db:
-        lead = identity._active(db, lead_id)
-        facts = {f.key: f.value for f in db.query(LeadFact).filter(LeadFact.lead_id == lead.id)}
-        channels = identity.channels_of(db, lead.id)
-        lid, name = lead.id, lead.name
+def build(lead_id: int, known: tuple[str | None, dict, dict] | None = None) -> tuple[dict | None, str, dict]:
+    """Вернуть (данные для CRM или None, причина, факты). В CRM уходит только нужное, без переписки.
+    known = (имя, факты, каналы): панель читает их сразу для всех лидов, чтобы не ходить в базу за каждым."""
+    if known:
+        lid, (name, facts, channels) = lead_id, known
+    else:
+        with session() as db:
+            lead = identity._active(db, lead_id)
+            facts = {f.key: f.value for f in db.query(LeadFact).filter(LeadFact.lead_id == lead.id)}
+            channels = identity.channels_of(db, lead.id)
+            lid, name = lead.id, lead.name
     ok, why = eligible(facts)
     if not ok:
         return None, why, facts

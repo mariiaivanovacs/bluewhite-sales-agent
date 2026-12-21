@@ -1,7 +1,7 @@
 from datetime import date, datetime
 
 from pgvector.sqlalchemy import Vector
-from sqlalchemy import JSON, Date, DateTime, Float, ForeignKey, Integer, String, Text, UniqueConstraint, func
+from sqlalchemy import JSON, Date, DateTime, Float, ForeignKey, Index, Integer, String, Text, UniqueConstraint, func
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.db import Base
@@ -63,6 +63,7 @@ class Lead(Base):
     possible_duplicate_of: Mapped[int | None] = mapped_column(ForeignKey("leads.id"))
     name: Mapped[str | None] = mapped_column(String(120))
     language: Mapped[str | None] = mapped_column(String(5))
+    paused_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))  # разговор ведёт человек
 
 
 class ChannelLink(Base):
@@ -81,8 +82,9 @@ class Message(Base):
     """Одна лента на лида: сообщения всех каналов, порядок по created_at, id."""
 
     __tablename__ = "messages"
+    __table_args__ = (Index("ix_messages_lead_time", "lead_id", "created_at", "id"),)
     id: Mapped[int] = mapped_column(primary_key=True)
-    lead_id: Mapped[int] = mapped_column(ForeignKey("leads.id"), index=True)
+    lead_id: Mapped[int] = mapped_column(ForeignKey("leads.id"))
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(), index=True)
     channel: Mapped[str] = mapped_column(String(20))
     direction: Mapped[str] = mapped_column(String(3))  # in | out
@@ -131,6 +133,32 @@ class VerificationCode(Base):
 EMBED_DIM = 1536  # text-embedding-3-small
 
 
+class AppState(Base):
+    """Переключатели из панели (app/control.py)."""
+
+    __tablename__ = "app_state"
+    key: Mapped[str] = mapped_column(String(60), primary_key=True)
+    value: Mapped[str] = mapped_column(Text)
+    updated_by: Mapped[str | None] = mapped_column(String(40))
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(),
+                                                 onupdate=func.now())
+
+
+class KbDocument(Base):
+    """Документ или страница, которую добавил менеджер. Цены из него действуют после verified."""
+
+    __tablename__ = "kb_documents"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    title: Mapped[str] = mapped_column(String(300))
+    source: Mapped[str] = mapped_column(String(500), unique=True)  # имя файла или адрес
+    format: Mapped[str] = mapped_column(String(10))
+    lang: Mapped[str] = mapped_column(String(5))
+    content_hash: Mapped[str] = mapped_column(String(64))
+    verified: Mapped[bool] = mapped_column(default=False)
+    dropped_lines: Mapped[int] = mapped_column(Integer, default=0)  # строки, похожие на команды агенту
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+
 class KbChunk(Base):
     __tablename__ = "kb_chunks"
     __table_args__ = (UniqueConstraint("namespace", "content_hash", name="uq_kb_chunk"),)
@@ -145,6 +173,7 @@ class KbChunk(Base):
     tokens: Mapped[int] = mapped_column(Integer)
     content_hash: Mapped[str] = mapped_column(String(64))
     embedding = mapped_column(Vector(EMBED_DIM))
+    document_id: Mapped[int | None] = mapped_column(ForeignKey("kb_documents.id", ondelete="CASCADE"), index=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
 
 

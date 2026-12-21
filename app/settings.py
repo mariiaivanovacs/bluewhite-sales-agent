@@ -17,6 +17,7 @@ class Settings(BaseSettings):
     openai_api_key: str = ""
     telegram_bot_token: str = ""
     telegram_bot_username: str = ""
+    manager_bot_token: str = ""       # отдельный бот для сотрудников агентства (клиенты его не видят)
     manager_chat_id: str = ""         # Telegram id менеджера (не секрет): уведомления и кнопки «Отправить»   # без @, появится в слайсе 5
     public_base_url: str = "http://127.0.0.1:8160"
     n8n_webhook_secret: str = ""
@@ -30,7 +31,8 @@ class Settings(BaseSettings):
     cal_username: str = "maria0van"                  # не секрет: публичная встреча в Cal.com
     cal_event_slug: str = "bw-discovery"
     meeting_tz: str = "Europe/Riga"                  # часы агентства; если пояс лида неизвестен, время по Риге
-    admin_password: str = ""   # пароль панели /console; пусто = открыта (только локально)
+    admin_password: str = ""    # панель /console: все права и аварийная пауза
+    manager_password: str = ""  # панель /console: лиды, предложения, база знаний; оба пустые = открыта только локально
 
     # Почта (слайс 6): отдельный демо-ящик Gmail, пароль приложения только в .env
     mail_mode: Literal["mock", "gmail"] = "mock"

@@ -80,5 +80,22 @@ def score(facts: dict) -> tuple[int, list[str]]:
     return max(0, min(100, pts)), why
 
 
+EN = {"чек от 5 000 €": "deal size from 5 000 €", "нет своего outbound-отдела": "no outbound team of their own",
+      "бюджет от 1 200 €/мес": "budget from 1 200 €/mo", "рынок ЕС/UK/США": "EU/UK/US market",
+      "пишет владелец или руководитель": "owner or executive", "срок до 3 месяцев": "starts within 3 months",
+      "B2C с малым бюджетом": "B2C with a small budget", "ждёт гарантий результата": "expects guaranteed results",
+      "просит бесплатную работу": "asks for free work", "бюджет меньше минимального прайса": "budget below the price list",
+      "не клиент: vendor_spam": "not a client: vendor spam", "не клиент: jobseeker": "not a client: job seeker"}
+
+
+def in_english(why: list[str]) -> list[str]:
+    """Причины балла для панели: она на английском."""
+    out = []
+    for w in why:
+        head, _, tail = w.partition(" ")
+        out.append(f"{head} {EN.get(tail, tail)}" if head[:1] in "+-" else EN.get(w, w))
+    return out
+
+
 def label(points: int) -> str:
     return "hot" if points >= 70 else "warm" if points >= 40 else "cold"

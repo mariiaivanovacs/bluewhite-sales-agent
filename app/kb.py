@@ -7,14 +7,16 @@ import json
 from pathlib import Path
 
 import tiktoken
-from sqlalchemy import delete, select
+from sqlalchemy import delete, or_, select
 
+from app import guards
 from app.db import session
 from app.embeddings import Embedder, get_embedder
-from app.models import KbChunk
+from app.models import KbChunk, KbDocument
 from app.trace import span
 
 NAMESPACE = "bluewhite_public_site_v1"
+DOCS = "bluewhite_manager_docs_v1"  # документы менеджера (app/kb_docs.py): перезаливка сайта их не трогает
 CHUNK_TOKENS, OVERLAP_TOKENS = 400, 60
 TOP_K = 5
 THRESHOLD = 0.38  # подобран на живых вопросах: по теме от 0.40, не по теме до 0.34 (docs/kb_calibration.md)
@@ -54,7 +56,7 @@ def chunk_page(page: dict) -> list[dict]:
         cur_t += t
     if cur:
         chunks.append(cur)
-    head = f"{page['title']}\n{page['url']}\n"
+    head = "".join(f"{x}\n" for x in (page["title"], page["url"]) if x)
     out = []
     for i, c in enumerate(chunks):
         body = "\n".join(c).strip()
@@ -108,14 +110,18 @@ def search(query: str, top_k: int = TOP_K, threshold: float = THRESHOLD, lang: s
     qv = embedder.embed([query])[0]
     with span("kb", "search", query=query[:200]) as s, session() as db:
         dist = KbChunk.embedding.cosine_distance(qv)
-        q = select(KbChunk, (1 - dist).label("score")).where(KbChunk.namespace == namespace)
+        spaces = [NAMESPACE, DOCS] if namespace == NAMESPACE else [namespace]
+        q = (select(KbChunk, (1 - dist).label("score"), KbDocument.verified)
+             .outerjoin(KbDocument, KbDocument.id == KbChunk.document_id).where(KbChunk.namespace.in_(spaces)))
         if lang:
-            q = q.where(KbChunk.lang == lang)
+            # документы менеджера ищем на любом языке: перевода у них нет, агент ответит на языке лида
+            q = q.where(or_(KbChunk.lang == lang, KbChunk.document_id.is_not(None)))
         rows = db.execute(q.order_by(dist).limit(top_k * 4)).all()
         # порог по чистой близости; приоритет FAQ только меняет порядок, а не пропускает мусор
-        passed = [(c, float(score)) for c, score in rows if score >= threshold]
+        passed = [(c, float(score), verified) for c, score, verified in rows if score >= threshold]
         ranked = sorted(passed, key=lambda r: -(r[1] + (FAQ_BOOST if r[0].kind == "faq" else 0.0)))[:top_k]
-        hits = [{"text": c.text, "url": c.url, "kind": c.kind, "lang": c.lang, "title": c.title,
-                 "score": round(score, 4)} for c, score in ranked]
+        # цены из непроверенного документа агент не видит, значит и назвать не может
+        hits = [{"text": guards.mask_prices(c.text) if verified is False else c.text, "url": c.url, "kind": c.kind, "lang": c.lang, "title": c.title,
+                 "score": round(score, 4)} for c, score, verified in ranked]
         s.data.update(top_score=round(float(rows[0][1]), 4) if rows else None, hits=len(hits))
     return hits

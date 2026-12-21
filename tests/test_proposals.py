@@ -60,7 +60,7 @@ def test_draft_uses_catalog_prices_and_waits_for_manager():
         assert p.status == "pending" and p.monthly_eur == 1900 and "1 900 €" in p.body
     assert sent_mail() == []                                        # без одобрения письмо не уходит
     note = integrations.get("messenger").calls[-1][1]
-    assert note["chat_id"] == "manager" and ("Отправить", f"prop:send:{out['proposal_id']}") in note["buttons"]
+    assert note["chat_id"] == "manager" and ("✅ Отправить", f"prop:send:{out['proposal_id']}") in note["buttons"]
 
 
 def test_case1_unknown_service_is_refused():
@@ -153,10 +153,10 @@ def test_case10_11_telegram_buttons_manager_only():
     cq["from"]["id"] = int(MGR)
     cq["data"] = f"prop:edit:{pid}"
     telegram.handle_update(bot, {"update_id": 6, "callback_query": cq})
-    assert "console" in bot.sent[-1]["text"] and sent_mail() == []
+    assert f"Правка предложения #{pid}" in bot.sent[-1]["text"] and sent_mail() == []
     cq["data"] = f"prop:send:{pid}"
     telegram.handle_update(bot, {"update_id": 7, "callback_query": cq})
-    assert len(sent_mail()) == 1 and "Отправлено" in bot.sent[-1]["text"]
+    assert len(sent_mail()) == 1 and "Отправлено клиенту" in bot.sent[-1]["text"]
 
 
 def test_case12_rejected_sends_nothing_and_agent_knows():
@@ -177,7 +177,7 @@ def test_price_detection():
 
 def test_admin_panel_edit_send_flow():
     from app.main import app
-    c = TestClient(app)
+    c = TestClient(app, headers={"X-BW-Panel": "1"})
     lid = lead()
     pid = proposals.draft(lid, ["cold_email"])["proposal_id"]
     d = c.get(f"/api/admin/leads/{lid}").json()["proposal"]
@@ -209,5 +209,138 @@ def test_widget_shows_summary_not_whole_letter():
     from app.main import app
     lid = lead(ext="sess-prop-widget-000001")
     proposals.send(proposals.draft(lid, ["seo_audit"])["proposal_id"], "panel")
-    msgs = TestClient(app).get("/api/history", params={"session_id": "sess-prop-widget-000001"}).json()["messages"]
+    msgs = TestClient(app, headers={"X-BW-Panel": "1"}).get("/api/history", params={"session_id": "sess-prop-widget-000001"}).json()["messages"]
     assert "Отправили предложение" in msgs[-1]["text"] and not any("Здравствуйте" in m["text"] for m in msgs)
+
+
+def test_manager_chat_is_not_a_lead():
+    bot = FakeBot()
+    telegram.handle_update(bot, {"update_id": 9, "message": {"chat": {"id": int(MGR), "type": "private"},
+                                 "from": {"id": int(MGR), "is_bot": False}, "text": "/start"}})
+    assert "рабочий бот менеджера" in bot.sent[-1]["text"]
+    with session() as db:
+        assert identity.find_lead(db, "telegram", MGR) is None
+
+
+def test_separate_manager_bot(monkeypatch):
+    """С отдельным ботом менеджера клиентский бот обслуживает всех как клиентов, а служебный пускает только менеджера."""
+    monkeypatch.setattr(get_settings(), "manager_bot_token", "fake-manager-token")
+    client_bot, mgr_bot = FakeBot(), FakeBot()
+    me = {"chat": {"id": int(MGR), "type": "private"}, "from": {"id": int(MGR), "is_bot": False}, "text": "/start"}
+    telegram.handle_update(client_bot, {"update_id": 1, "message": me})
+    with session() as db:
+        assert identity.find_lead(db, "telegram", MGR) is not None          # в клиентском боте менеджер = обычный клиент
+    telegram.handle_manager_update(mgr_bot, {"update_id": 2, "message": me})
+    assert "рабочий бот менеджера" in mgr_bot.sent[-1]["text"]
+    stranger = {**me, "chat": {"id": 42, "type": "private"}, "from": {"id": 42, "is_bot": False}}
+    telegram.handle_manager_update(mgr_bot, {"update_id": 3, "message": stranger})
+    assert "служебный бот" in mgr_bot.sent[-1]["text"]
+    lid = lead(ext="sess-prop-mgrbot-000001")
+    pid = proposals.draft(lid, ["seo_audit"])["proposal_id"]
+    cq = {"id": "q", "from": {"id": int(MGR)}, "data": f"prop:send:{pid}", "message": {"chat": {"id": int(MGR)}, "message_id": 5}}
+    telegram.handle_manager_update(mgr_bot, {"update_id": 4, "callback_query": cq})
+    assert len(sent_mail()) == 1 and any("editMessageReplyMarkup" in str(a) or a.get("message_id") == 5 for a in mgr_bot.actions)
+
+
+# ---------------------------------------------------------------- правка письма прямо в боте менеджера
+
+GOOD = "Здравствуйте!\n\nПредлагаем Cold Email Outreach от 1 200 €/мес. Начнём в феврале, первые письма через две недели."
+
+
+@pytest.fixture
+def mgr(monkeypatch):
+    monkeypatch.setattr(get_settings(), "manager_bot_token", "fake-manager-token")
+    telegram.EDITING.clear()
+    bot = FakeBot()
+
+    def press(action, pid):
+        telegram.handle_manager_update(bot, {"update_id": 1, "callback_query": {
+            "id": "q", "from": {"id": int(MGR)}, "data": f"prop:{action}:{pid}",
+            "message": {"chat": {"id": int(MGR)}, "message_id": 5}}})
+
+    def say(text, reply_to=None):
+        m = {"chat": {"id": int(MGR), "type": "private"}, "from": {"id": int(MGR), "is_bot": False}, "text": text}
+        if reply_to:
+            m["reply_to_message"] = {"text": reply_to}
+        telegram.handle_manager_update(bot, {"update_id": 2, "message": m})
+        return bot.sent[-1]["text"]
+    bot.press, bot.say = press, say
+    return bot
+
+
+def prop(pid):
+    with session() as db:
+        p = db.get(Proposal, pid)
+        return p.status, p.subject, p.body, p.edited
+
+
+def cards():
+    return [kw for op, kw in integrations.get("messenger").calls if op == "send" and kw.get("buttons")]
+
+
+def test_edit_in_bot_then_send_delivers_the_edited_letter(mgr):
+    pid = proposals.draft(lead(), ["cold_email"])["proposal_id"]
+    mgr.press("edit", pid)
+    assert "<pre>Тема: Предложение для Nordpump" in mgr.sent[-2]["text"] and mgr.sent[-1]["reply_markup"]["force_reply"]
+    assert "Сохранено" in mgr.say("Тема: Новая тема\n\n" + GOOD)
+    assert prop(pid) == ("pending", "Новая тема", GOOD, True) and sent_mail() == []   # само ничего не ушло
+    assert GOOD in cards()[-1]["text"] and "с вашей правкой" in cards()[-1]["text"]
+    mgr.press("send", pid)
+    assert sent_mail()[0]["subject"] == "Новая тема" and "первые письма через две недели" in sent_mail()[0]["body"]
+
+
+def test_edit_without_subject_line_keeps_old_subject(mgr):
+    pid = proposals.draft(lead(), ["cold_email"])["proposal_id"]
+    mgr.press("edit", pid)
+    mgr.say(GOOD)
+    assert prop(pid)[1:3] == ("Предложение для Nordpump", GOOD)
+
+
+def test_edit_bad_price_is_refused_and_editing_goes_on(mgr):
+    pid = proposals.draft(lead(), ["cold_email"])["proposal_id"]
+    mgr.press("edit", pid)
+    assert "999 €" in mgr.say(GOOD.replace("1 200", "999")) and not prop(pid)[3]
+    assert "Сохранено" in mgr.say(GOOD)
+
+
+@pytest.mark.parametrize("text", ["ок", "Тема: Только тема, без самого письма вообще", "я" * 3600, None])
+def test_edit_refuses_what_is_not_a_whole_letter(mgr, text):
+    pid = proposals.draft(lead(), ["cold_email"])["proposal_id"]
+    mgr.press("edit", pid)
+    assert "Сохранено" not in mgr.say(text)
+    assert not prop(pid)[3] and telegram.EDITING[MGR] == pid
+
+
+def test_edit_cancel_keeps_text_and_returns_card(mgr):
+    pid = proposals.draft(lead(), ["cold_email"])["proposal_id"]
+    mgr.press("edit", pid)
+    n = len(cards())
+    assert "отменена" in mgr.say("/cancel") and not prop(pid)[3] and len(cards()) == n + 1
+    assert "рабочий бот" in mgr.say(GOOD)                      # правка закрыта: текст больше ничего не меняет
+
+
+def test_edit_survives_bot_restart_through_reply(mgr):
+    pid = proposals.draft(lead(), ["cold_email"])["proposal_id"]
+    mgr.press("edit", pid)
+    prompt = mgr.sent[-1]["text"]
+    telegram.EDITING.clear()                                   # бот перезапустили
+    assert "Сохранено" in mgr.say(GOOD, reply_to=prompt)
+
+
+def test_edit_after_decision_or_new_version_is_refused(mgr):
+    lid = lead()
+    pid = proposals.draft(lid, ["cold_email"])["proposal_id"]
+    mgr.press("edit", pid)
+    proposals.send(pid, "panel")                               # пока правили, отправили из панели
+    assert "уже отправлено" in mgr.say(GOOD) and GOOD not in prop(pid)[2]
+    old = proposals.draft(lid, ["seo"])["proposal_id"]
+    proposals.draft(lid, ["website"])
+    mgr.press("edit", old)
+    assert "заменено новой версией" in mgr.sent[-1]["text"]
+
+
+def test_card_shows_the_whole_letter(mgr):
+    pid = proposals.draft(lead(), ["cold_email"])["proposal_id"]
+    proposals.save(pid, "Тема", GOOD + "\n" + "Подробности этапа. " * 120 + "КОНЕЦ")
+    proposals._notify_manager(pid)
+    assert "КОНЕЦ" in cards()[-1]["text"]

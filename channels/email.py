@@ -204,7 +204,8 @@ def process(m: MimeMessage, llm=None, simulated: bool = False) -> str:
                 "manager", f"Ответ в цепочке лида #{thread_lead} пришёл с другого адреса ({addr}). "
                            f"Создан лид #{r.lead_id}, ленты не склеены.")
     reply_subj = subject if subject.lower().startswith("re:") else (f"Re: {subject}" if subject else None)
-    send_to_lead(r.lead_id, addr, r.text, r.lang, subject=reply_subj, reply_to=refs + [mid])
+    if r.text:  # пусто: разговор ведёт человек
+        send_to_lead(r.lead_id, addr, r.text, r.lang, subject=reply_subj, reply_to=refs + [mid])
     return outcome
 
 

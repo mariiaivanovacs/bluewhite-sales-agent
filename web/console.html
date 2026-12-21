@@ -5,49 +5,134 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="noindex">
 <title>Manager panel · BlueWhite Sales Agent (demo)</title>
-<link rel="stylesheet" href="/static/tokens.css?v=2">
-<link rel="stylesheet" href="/static/app.css?v=2">
+<link rel="stylesheet" href="/static/tokens.css?v=3">
+<link rel="stylesheet" href="/static/app.css?v=4">
 <style>
-  .layout { display: grid; grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr); gap: 18px; align-items: start; }
-  .filters { display: flex; gap: 6px; flex-wrap: wrap; }
-  .filters button { height: 36px; border: 1px solid #DCE8F1; background: #fff; border-radius: var(--bw-r-pill); padding: 0 16px; font: 500 13px var(--bw-font); color: var(--bw-navy-900); cursor: pointer; }
-  .filters button[aria-pressed="true"] { background: var(--bw-navy-800); border-color: var(--bw-navy-800); color: #fff; }
-  .lead-name { font-weight: 600; }
-  .lead-name { white-space: nowrap; }
-  .lead-name small { display: block; max-width: 190px; overflow: hidden; text-overflow: ellipsis; font-weight: 500; color: var(--bw-muted); font-size: 12px; }
-  .chs { display: flex; gap: 4px; }
-  .grid tbody tr { cursor: pointer; }
-  .grid tbody tr:hover td { background: #F7FBFE; }
-  .grid tbody tr[aria-selected="true"] td { background: var(--bw-blue-50); }
-  .grid tbody tr[aria-selected="true"] td:first-child { box-shadow: inset 3px 0 0 var(--bw-blue-700); }
-  .seg { display: inline-grid; place-items: center; width: 24px; height: 24px; border-radius: 6px; background: var(--bw-navy-800); color: var(--bw-blue-100); font-size: 12px; font-weight: 700; }
-  .seg--x { background: #E6EBF0; color: #51606E; }
+  /* ---------- Shell: the panel fills the window, lists scroll inside ---------- */
+  html, body.app { height: 100%; }
+  body.app { display: flex; flex-direction: column; min-height: 0; height: 100dvh; overflow: hidden; }
+  .topbar { flex: none; height: 60px; padding: 0 var(--bw-s5); position: relative; }
+  .page { flex: 1; min-height: 0; width: 100%; max-width: none; padding: var(--bw-s4) var(--bw-s5); display: flex; flex-direction: column; }
+  .view { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+  #view-calendar, #view-crm, #view-kb { overflow-y: auto; }
+  #view-calendar, #view-kb, #view-crm, #view-mail { max-width: 1440px; width: 100%; margin: 0 auto; }
+  .foot { flex: none; display: flex; align-items: center; justify-content: space-between; gap: var(--bw-s3); padding: var(--bw-s1) var(--bw-s5); border-top: 1px solid #E3EDF5; background: #fff; }
+  .foot .demo-note { padding: 2px 10px; }
+  .live { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; font-weight: 500; color: var(--bw-muted); white-space: nowrap; }
+  .live i { width: 8px; height: 8px; border-radius: 50%; background: #D9A93B; }
+  .live.on i { background: #2E9E62; }
+  .count { display: inline-grid; place-items: center; min-width: 20px; height: 20px; padding: 0 6px; margin-left: 6px; border-radius: 10px; background: var(--bw-blue-600); color: #fff; font-size: 11.5px; font-weight: 700; }
+
+  .layout { display: grid; grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr); gap: var(--bw-s4); align-items: start; }
+  #view-mail .layout { flex: 1; min-height: 0; align-items: stretch; }
+  #view-mail .layout > .panel { display: flex; flex-direction: column; min-height: 0; }
+  #view-mail #mail-body, #view-mail .mlist { flex: 1; min-height: 0; max-height: none; overflow-y: auto; }
+  #reader { overflow-y: auto; }
+
+  /* ---------- Inbox: list | conversation | details ---------- */
+  .inbox { flex: 1; min-height: 0; display: grid; grid-template-columns: 340px minmax(0, 1fr); background: #fff; border: 1px solid #DCE8F1; border-radius: var(--bw-r-card-sm); overflow: hidden; }
+  .inbox.info-on { grid-template-columns: 340px minmax(0, 1fr) 328px; }
+  .side, .conv, .info { min-height: 0; min-width: 0; display: flex; flex-direction: column; }
+  .side { border-right: 1px solid #E3EDF5; }
+  .side-h { padding: var(--bw-s3) var(--bw-s4); border-bottom: 1px solid #E3EDF5; display: grid; gap: var(--bw-s2); }
+  .side-h .top { display: flex; gap: var(--bw-s2); }
+  .field { font: 14px var(--bw-font); color: var(--bw-navy-900); border: 1px solid #C9DCEA; border-radius: 10px; padding: 8px 11px; background: #fff; min-width: 0; }
+  .side-h input { flex: 1; }
+  .filters { display: flex; gap: 4px; overflow-x: auto; scrollbar-width: none; margin: 0 -4px; padding: 2px 4px; }
+  .filters button { flex: none; height: 30px; border: 0; background: transparent; border-radius: var(--bw-r-pill); padding: 0 10px; font: 500 12.5px var(--bw-font); color: var(--bw-muted); cursor: pointer; }
+  .filters button:hover { background: var(--bw-blue-50); }
+  .filters button[aria-pressed="true"] { background: var(--bw-navy-800); color: #fff; }
+  #leads-body { flex: 1; min-height: 0; overflow-y: auto; }
+  .rows { list-style: none; margin: 0; padding: 0; }
+  .row-l { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 2px 10px; padding: 11px var(--bw-s4); border-bottom: 1px solid #EEF4F9; color: var(--bw-navy-900); text-decoration: none; font-size: 13px; line-height: 1.45; }
+  .row-l:hover { background: #F7FBFE; }
+  .row-l[aria-current="true"] { background: var(--bw-blue-50); box-shadow: inset 3px 0 0 var(--bw-blue-700); }
+  .row-l:focus-visible { box-shadow: inset 0 0 0 2px var(--bw-blue-700); border-radius: 0; }
+  .row-l .nm { font-size: 14px; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .row-l .nm small { font-size: 13px; font-weight: 500; color: var(--bw-muted); }
+  .row-l time { font-size: 12px; color: var(--bw-muted); white-space: nowrap; font-variant-numeric: tabular-nums; }
+  .row-l .sn { color: var(--bw-muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .row-l.new .sn { color: var(--bw-navy-900); font-weight: 600; }
+  .row-l.new .nm { font-weight: 700; }
+  .row-l .dot { justify-self: end; align-self: center; width: 9px; height: 9px; border-radius: 50%; background: var(--bw-blue-600); }
+  .row-l .tags { grid-column: 1 / -1; display: flex; gap: 4px 6px; flex-wrap: wrap; align-items: center; margin-top: 4px; }
+  .row-l .tags .bw-chip { padding: 1px 8px; font-size: 11.5px; }
+  .row-l .tags .end { margin-left: auto; display: flex; align-items: center; gap: 6px; color: var(--bw-muted); }
+  .row-l .tags .end .i { width: 14px; height: 14px; }
+  .pts { font-weight: 600; font-variant-numeric: tabular-nums; color: var(--bw-navy-900); }
+
+  .conv-h { flex: none; display: flex; align-items: center; gap: var(--bw-s2) var(--bw-s3); padding: var(--bw-s3) var(--bw-s4); border-bottom: 1px solid #E3EDF5; }
+  .conv-h .ttl { flex: 1; min-width: 0; }
+  .conv-h h2 { font-size: 17px; line-height: 1.3; letter-spacing: -0.02em; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .conv-h .sub { font-size: 12.5px; color: var(--bw-muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .conv-h .bw-btn { flex: none; }
+  .back { display: none; }
+  .bar { display: flex; gap: var(--bw-s2) var(--bw-s3); align-items: center; padding: var(--bw-s2) var(--bw-s4); border-bottom: 1px solid #F0E2BD; background: var(--bw-warn-bg); color: #6F4900; font-size: 13px; line-height: 1.45; }
+  .bar span { flex: 1; min-width: 0; }
+  .bar .clamp { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+  .bar .bw-btn { flex: none; min-height: 30px; }
+  .bar .bw-btn--outline { background: #fff; }
+  .thread-w { position: relative; flex: 1; min-height: 0; display: flex; flex-direction: column; }
+  .jump { position: absolute; bottom: var(--bw-s3); left: 50%; transform: translateX(-50%); box-shadow: var(--bw-shadow); }
+  .write { flex: none; border-top: 1px solid #E3EDF5; padding: var(--bw-s3) var(--bw-s4); display: grid; gap: var(--bw-s2); background: #fff; }
+  .write textarea { width: 100%; min-height: 58px; max-height: 180px; resize: none; }
+  .write .row { display: flex; align-items: center; gap: var(--bw-s3); }
+  .write .row .muted { flex: 1; min-width: 0; }
+  .info { border-left: 1px solid #E3EDF5; overflow-y: auto; background: #FBFDFE; }
+  .info section { padding: var(--bw-s4); border-bottom: 1px solid #E3EDF5; font-size: 13px; line-height: 1.5; }
+  .info h3 { font-size: 12.5px; font-weight: 600; letter-spacing: 0; line-height: 1.4; color: var(--bw-muted); margin: 0 0 var(--bw-s2); display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+  .info h3 .link { flex: none; }
+  .link { border: 0; background: none; padding: 4px 0; font: 600 12.5px var(--bw-font); color: var(--bw-blue-700); cursor: pointer; }
+  .link:hover { text-decoration: underline; }
+  .kv { display: grid; grid-template-columns: 68px minmax(0, 1fr) auto; gap: 0 8px; align-items: start; padding: 4px 0; }
+  .kv > span:first-child { color: var(--bw-muted); }
+  .kv .v { overflow-wrap: anywhere; font-weight: 500; }
+  .kv .v small { display: block; font-size: 12px; font-weight: 500; color: var(--bw-muted); }
+  .kv .v small.warn { color: #6F4900; }
+  .ib { width: 28px; height: 28px; margin: -4px -4px -4px 0; display: inline-grid; place-items: center; border: 0; border-radius: 8px; background: none; color: var(--bw-muted); cursor: pointer; }
+  .ib:hover { background: var(--bw-blue-50); color: var(--bw-blue-700); }
+  .ib.ok { color: var(--bw-ok); }
+  .ib .i { width: 16px; height: 16px; }
+  .who-l { font-size: 16px; font-weight: 600; line-height: 1.35; overflow-wrap: anywhere; color: var(--bw-navy-900); }
+  .next { background: var(--bw-blue-50); border-radius: 10px; padding: 9px 12px; margin: 0 0 var(--bw-s2); color: var(--bw-navy-900); }
+  .next b { display: block; font-size: 12px; font-weight: 600; color: var(--bw-muted); }
+  .btns { display: flex; flex-wrap: wrap; gap: 8px; margin: 0 0 var(--bw-s2); }
+  .lks { display: flex; gap: 14px; }
+  .info summary { cursor: pointer; font-weight: 600; color: var(--bw-navy-900); }
+  .info details ul { margin-top: var(--bw-s2); }
+  .fgrid { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+  .fgrid label, .fcol label.f { display: grid; gap: 4px; font-size: 12.5px; color: var(--bw-muted); }
+  .fgrid .wide { grid-column: 1 / -1; }
+  .fgrid .field, .fcol .field { width: 100%; box-sizing: border-box; }
+  .fcol { display: grid; gap: 12px; }
+  .svc { display: grid; gap: 2px; max-height: 40vh; overflow-y: auto; }
+  .svc label { display: flex; gap: 10px; align-items: center; padding: 8px 10px; border-radius: 10px; font-size: 13.5px; cursor: pointer; }
+  .svc label:hover { background: var(--bw-blue-50); }
+  .svc label span { margin-left: auto; color: var(--bw-muted); white-space: nowrap; }
+  .info ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; }
+  .info li { display: flex; gap: 8px; align-items: baseline; overflow-wrap: anywhere; }
+  .info li b { width: 32px; flex: none; text-align: right; font-variant-numeric: tabular-nums; color: var(--bw-ok); }
+  .info li b.neg { color: var(--bw-danger); }
+  .info p { margin: 0 0 var(--bw-s2); } .info p:last-child { margin: 0; }
+  .info .big { font-size: 20px; font-weight: 600; color: var(--bw-navy-900); }
+  .chk { display: flex; gap: 6px; align-items: center; cursor: pointer; }
+
   .muted { color: var(--bw-muted); font-size: 12px; }
 
-  /* Lead detail */
-  .lead-top { padding: 16px 18px; border-bottom: 1px solid var(--bw-line); display: grid; grid-template-columns: 1fr auto; gap: 8px 16px; }
-  .lead-top h2 { font-size: 20px; }
-  .lead-top .meta { display: flex; flex-wrap: wrap; gap: 6px; grid-column: 1 / -1; }
-  .why { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: 6px; font-size: 12px; }
-  .why span { background: #F1F6FA; border-radius: 6px; padding: 2px 8px; }
-  .why b { color: var(--bw-ok); }
-  .thread { padding: 14px 18px; display: flex; flex-direction: column; gap: 10px; max-height: 420px; overflow-y: auto; background: var(--bw-bg-app); }
-  .t-msg { display: grid; grid-template-columns: 24px 1fr; gap: 8px; max-width: 88%; }
+  /* Conversation */
+  .thread { padding: 14px 18px; display: flex; flex-direction: column; gap: 10px; flex: 1; min-height: 0; overflow-y: auto; background: var(--bw-bg-app); }
+  .t-msg { display: grid; grid-template-columns: 24px 1fr; gap: 8px; max-width: min(88%, 680px); }
   .t-msg .bubble { padding: 9px 12px; border-radius: 14px; font-size: 13.5px; line-height: 1.5; background: #fff; border: 1px solid var(--bw-line); }
   .t-msg.lead .bubble { background: #fff; }
   .t-msg.agent { margin-left: auto; grid-template-columns: 1fr 24px; }
   .t-msg.agent .ch { order: 2; }
   .t-msg.agent .bubble { background: var(--bw-blue-700); color: #fff; border-color: var(--bw-blue-700); }
-  .t-msg .by { display: block; font-size: 11px; color: var(--bw-muted); margin-bottom: 3px; }
+  .t-msg .by { display: block; font-size: 12px; color: var(--bw-muted); margin-bottom: 3px; }
   .t-msg.agent .by { color: var(--bw-blue-100); }
   .t-sys { align-self: center; display: flex; align-items: center; gap: 8px; font-size: 12px; color: var(--bw-muted); background: #fff; border: 1px dashed var(--bw-line); border-radius: var(--bw-r-pill); padding: 4px 12px; text-align: center; }
 
-  .approval-wrap { padding: 14px 18px 4px; }
-  .approval { border: 2px solid #E2B33C; background: #FFFBF0; border-radius: 16px; padding: 14px; }
-  .approval-h { display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap; margin-bottom: 10px; }
-  .approval-h strong { font-size: 14px; }
   .prop-in { display: block; width: 100%; box-sizing: border-box; margin: 2px 0 8px; padding: 8px 10px; border: 1px solid #D5DBE5; border-radius: 10px; font: inherit; font-size: 13px; line-height: 1.45; background: #fff; color: inherit; }
-  textarea.prop-in { resize: vertical; min-height: 140px; }
+  textarea.prop-in { resize: vertical; min-height: min(320px, 40vh); }
   .prop-in:focus { outline: 2px solid var(--bw-accent, #2E6BE6); outline-offset: 1px; }
   .prop-act .bw-btn:disabled { opacity: .45; cursor: not-allowed; }
   .prop-hint { font-size: 12px; margin: 6px 0 0; }
@@ -58,9 +143,7 @@
   .email .body { padding: 10px 12px; line-height: 1.55; }
   .email .body p { margin: 0 0 8px; }
   .email ul { margin: 0 0 8px; padding-left: 18px; }
-  .checks { display: flex; flex-wrap: wrap; gap: 6px; margin: 10px 0; }
-  .actions { display: flex; gap: 8px; flex-wrap: wrap; }
-  .crm { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; padding: 12px 18px; border-top: 1px solid var(--bw-line); font-size: 12.5px; color: var(--bw-muted); }
+
 
 
   .bw-logo img { height: 34px; display: block; }
@@ -69,9 +152,7 @@
   .bubble { white-space: pre-wrap; overflow-wrap: anywhere; }
   .flag { display: inline-block; margin-top: 6px; font-size: 11px; padding: 1px 8px; border-radius: 6px; background: #F1F6FA; color: var(--bw-muted); }
   .t-msg.agent .flag { background: rgba(255,255,255,.18); color: #fff; }
-  .facts { display: flex; flex-wrap: wrap; gap: 6px; grid-column: 1 / -1; font-size: 12px; }
-  .facts span { border: 1px solid var(--bw-line); border-radius: 6px; padding: 2px 8px; background: #fff; }
-  .facts b { font-weight: 600; color: var(--bw-muted); }
+  .thread:not(.tech) .flag, .thread:not(.tech) br.fl { display: none; }
   .center { display: grid; place-items: center; text-align: center; padding: 40px 18px; font-size: 13.5px; color: var(--bw-muted); }
   .skel { padding: 14px 18px; display: grid; gap: 14px; }
   .skel div { height: 14px; border-radius: 7px; background: linear-gradient(90deg, #E8F0F6 25%, #F4F8FB 50%, #E8F0F6 75%); background-size: 200% 100%; animation: sh 1.4s infinite; }
@@ -99,19 +180,10 @@
   .compose input:focus-visible, .compose textarea:focus-visible { outline: none; box-shadow: var(--bw-focus); }
   .compose .row { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
   .compose .chk { flex-direction: row; display: flex; align-items: center; gap: 6px; color: var(--bw-navy-900); }
-  #leads-body { overflow-x: auto; }
-  #leads-body .lead-name small { max-width: 150px; }
-  #leads-body .grid td, #leads-body .grid th { padding-left: 8px; padding-right: 8px; }
-  #leads-body .lead-name small { max-width: 130px; }
-  #leads-body .score i { width: 40px; }
-  .grid .bw-chip { white-space: nowrap; }
-  .meet { grid-column: 1 / -1; font-size: 12.5px; background: var(--bw-ok-bg, #E6F6EC); color: var(--bw-ok, #1E7A46); border-radius: 10px; padding: 8px 10px; line-height: 1.45; }
+  .meet { font-size: 12.5px; background: var(--bw-ok-bg, #E6F6EC); color: var(--bw-ok, #1E7A46); border-radius: 10px; padding: 8px 10px; line-height: 1.45; }
   .meet a { color: inherit; font-weight: 600; }
-  .handoff { grid-column: 1 / -1; font-size: 12.5px; background: var(--bw-warn-bg); color: var(--bw-warn); border-radius: 10px; padding: 8px 10px; line-height: 1.45; }
+  .handoff { font-size: 12.5px; background: var(--bw-warn-bg); color: var(--bw-warn); border-radius: 10px; padding: 8px 10px; line-height: 1.45; }
   .note { font-size: 12px; color: var(--bw-muted); margin: 0; }
-  .hs { grid-column: 1 / -1; display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; font-size: 12.5px; }
-  .hs .lbl { font-weight: 600; color: var(--bw-muted); }
-  .hs .err { overflow-wrap: anywhere; }
   .result { font-size: 13px; }
 
   /* Calendar */
@@ -139,7 +211,7 @@
   /* CRM pipeline */
   .crm-sum { display: flex; gap: 18px; flex-wrap: wrap; align-items: center; font-size: 13px; }
   .crm-sum strong { font-size: 18px; color: var(--bw-navy-900); }
-  .board { display: grid; grid-template-columns: repeat(4, minmax(220px, 1fr)); gap: 14px; overflow-x: auto; padding-bottom: 6px; }
+  .board { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 14px; overflow-x: auto; padding-bottom: 6px; }
   .col { background: #F4F8FB; border-radius: 14px; padding: 10px; min-height: 160px; }
   .col h3 { font-size: 13px; margin: 2px 4px 10px; display: flex; justify-content: space-between; color: var(--bw-navy-900); }
   .col h3 span { color: var(--bw-muted); font-weight: 600; }
@@ -155,28 +227,76 @@
   .deal a:hover { text-decoration: underline; }
   .deal .err { color: #9B1C1C; }
   .empty-col { font-size: 12px; color: var(--bw-muted); text-align: center; padding: 18px 6px; }
+  [hidden] { display: none !important; }
+  .who { gap: 8px; flex: none; }
+  @media (min-width: 761px) and (max-width: 1320px) { .topbar { gap: 10px; padding: 0 20px; } .tabs { min-width: 0; flex: 0 1 auto; margin-left: 0; } .tabs a { padding: 0 11px; } }
+  .who button { font: 600 12px var(--bw-font); border: 1px solid #C9DCEA; background: #fff; color: var(--bw-navy-900); border-radius: 999px; padding: 6px 12px; min-height: 32px; cursor: pointer; }
+  .who button:focus-visible, .back:focus-visible { outline: none; box-shadow: var(--bw-focus); }
+  @media (max-width: 760px) { .who { margin-left: auto; } }
+  .banner { display: flex; gap: 10px 14px; align-items: center; flex-wrap: wrap; font-size: 13px; line-height: 1.45; border-radius: 12px; padding: 10px 14px; margin-bottom: 14px; background: var(--bw-blue-50); color: var(--bw-navy-900); }
+  .banner[hidden] { display: none; }
+  .banner--stop { background: #FDECEC; color: #8A1717; }
+  .banner span { flex: 1 1 260px; }
+  .dlg--wide { width: min(720px, calc(100vw - 32px)) !important; }
+  .dlg .end { display: flex; justify-content: flex-end; gap: 8px; flex-wrap: wrap; margin-top: 16px; }
+  .dlg .end .left { margin-right: auto; }
+  .dlg p { font-size: 13.5px; line-height: 1.55; white-space: pre-line; margin: 0; }
+  .dlg .chips { display: flex; gap: 6px; flex-wrap: wrap; margin: 8px 0 12px; }
+  .toast { position: fixed; left: 50%; top: 68px; transform: translateX(-50%); max-width: min(520px, calc(100vw - 32px)); padding: 11px 16px; border-radius: 12px; background: var(--bw-navy-800); color: #fff; font-size: 13.5px; font-weight: 500; box-shadow: var(--bw-shadow); z-index: 50; }
+  .toast--bad { background: var(--bw-danger); }
+  .agent-btn i { width: 8px; height: 8px; border-radius: 50%; background: #2E9E62; display: inline-block; margin-right: 6px; }
+  dialog.dlg { border: 0; border-radius: 18px; padding: 22px; width: min(400px, calc(100vw - 32px)); box-sizing: border-box; box-shadow: 0 24px 60px rgba(6,30,60,.28); color: var(--bw-navy-900); }
+  dialog.dlg::backdrop { background: rgba(6,30,60,.45); }
+  .dlg h2 { font-size: 18px; margin: 0 0 6px; }
+  .dlg form { padding: 0; border: 0; background: none; margin-top: 12px; }
+  .compose input[type=password], .compose input[type=url], .compose input[type=search] { font: 14px var(--bw-font); color: var(--bw-navy-900); border: 1px solid #C9DCEA; border-radius: 10px; padding: 9px 11px; background: #fff; min-width: 0; box-sizing: border-box; width: 100%; }
+  .t-msg.human .bubble { background: var(--bw-navy-800); border-color: var(--bw-navy-800); }
+  .kbl { list-style: none; margin: 0; padding: 0; }
+  .kbl li { padding: 14px 18px; border-top: 1px solid var(--bw-line); font-size: 13px; }
+  .kbl li:first-child { border-top: 0; }
+  .kbl .t { display: flex; gap: 8px; align-items: baseline; flex-wrap: wrap; }
+  .kbl .t strong { font-size: 14px; overflow-wrap: anywhere; }
+  .kbl .acts { display: flex; gap: 8px 14px; align-items: center; flex-wrap: wrap; margin-top: 8px; }
+  .kbl .chk { display: flex; gap: 6px; align-items: center; cursor: pointer; }
+  .kbl pre, .hit { white-space: pre-wrap; overflow-wrap: anywhere; font: 12.5px/1.5 var(--bw-font); background: var(--bw-bg-app); border-radius: 10px; padding: 10px 12px; margin: 8px 0 0; }
+  .drop { border: 1.5px dashed #9FBFD6; border-radius: 14px; padding: 18px; text-align: center; font-size: 13px; background: #FBFDFE; }
+  .drop.over { background: var(--bw-blue-50); border-color: var(--bw-blue-700); }
+  .drop input { position: absolute; width: 1px; height: 1px; opacity: 0; }
+  .drop label.bw-btn { cursor: pointer; display: inline-flex; align-items: center; color: var(--bw-blue-700); font-size: 13px; margin-bottom: 6px; }
+  .panel { overflow: clip; }
+  #reader { overflow-y: auto; }
+  .drop input:focus-visible + label { box-shadow: var(--bw-focus); }
+  .kb-form { display: flex; gap: 8px; align-items: end; }
+  .kb-form label { flex: 1; min-width: 0; }
+  .kb-form .bw-btn { flex: none; }
   @media (max-width: 1100px) { .cal-wrap { grid-template-columns: minmax(0, 1fr); } }
-  @media (max-width: 1100px) { .layout { grid-template-columns: minmax(0, 1fr); } }
-  @media (max-width: 760px) {
-    .grid thead, .grid .hide-sm { display: none; }
-    .grid, .grid tbody { display: block; }
-    .grid tbody tr { display: grid; grid-template-columns: auto 1fr auto; align-items: center; gap: 8px 10px; padding: 12px 14px; border-bottom: 1px solid #E6EFF6; }
-    .grid td { padding: 0; border: 0; background: none !important; }
-    .grid td:nth-child(1) { grid-column: 1 / 3; grid-row: 1; }
-    .grid td:nth-child(3) { grid-column: 3; grid-row: 1; }
-    .grid td:nth-child(2) { grid-column: 1; grid-row: 2; }
-    .grid td:nth-child(4) { grid-column: 2; grid-row: 2; }
-    .grid td:nth-child(5) { grid-column: 3; grid-row: 2; }
-    .grid tbody tr[aria-selected="true"] { background: var(--bw-blue-50); box-shadow: inset 3px 0 0 var(--bw-blue-700); }
-    .grid tbody tr[aria-selected="true"] td:first-child { box-shadow: none; }
-    .t-sys { overflow-wrap: anywhere; border-radius: 12px; }
-    .thread, .approval-wrap { padding-left: 12px; padding-right: 12px; }
-    .t-msg { max-width: 100%; }
-    .lead-top { grid-template-columns: 1fr; }
-    .actions .bw-btn { flex: 1; justify-content: center; }
+  @media (max-width: 1100px) { #view-kb .layout, #view-mail .layout { grid-template-columns: minmax(0, 1fr); } #view-mail { overflow-y: auto; } #view-mail .layout { flex: none; } #view-mail .mlist { max-height: 420px; } }
+  /* Details column floats over the conversation when there is no room for three columns */
+  .info .x { display: none; }
+  @media (max-width: 1279px) {
+    .info .x + section h3 { padding-right: 44px; }
+    .info .x { display: grid; place-items: center; position: sticky; top: 8px; margin: 8px 8px -44px auto; width: 36px; height: 36px; flex: none; border: 0; border-radius: 50%; background: var(--bw-blue-50); color: var(--bw-blue-700); font-size: 18px; cursor: pointer; }
+    .filters button { padding: 0 8px; }
+    .inbox, .inbox.info-on { grid-template-columns: 300px minmax(0, 1fr); position: relative; }
+    .info { position: absolute; right: 0; top: 0; bottom: 0; width: min(320px, 100%); z-index: 5; box-shadow: var(--bw-shadow); }
   }
-  .grid td, .grid th { padding-left: 12px; padding-right: 12px; }
-  @media (max-width: 760px) { #leads-body .lead-name small { max-width: 220px; } .mlist { max-height: 420px; } }
+  @media (max-width: 860px) {
+    .ib { width: 40px; height: 40px; margin: -10px -8px -10px 0; } .kv { padding: 8px 0; } .fgrid { grid-template-columns: 1fr; }
+    .topbar { height: auto; flex-wrap: wrap; padding: 8px 14px 0; }
+    .page { padding: 10px; }
+    .inbox, .inbox.info-on { grid-template-columns: minmax(0, 1fr); }
+    .inbox .conv { display: none; }
+    .inbox.lead-open .conv { display: flex; }
+    .inbox.lead-open .side { display: none; }
+    .back { display: inline-grid; place-items: center; flex: none; width: 36px; height: 36px; border: 0; border-radius: 50%; background: var(--bw-blue-50); color: var(--bw-blue-700); font-size: 18px; text-decoration: none; }
+    .conv-h { flex-wrap: wrap; gap: 8px; } .conv-h .bw-btn { padding: 0 10px; } .conv-h .ttl { flex: 1 1 calc(100% - 60px); }
+    .conv-h, .thread, .write { padding-left: 12px; padding-right: 12px; }
+    .t-msg { max-width: 100%; }
+    .t-sys { overflow-wrap: anywhere; border-radius: 12px; }
+    .foot { padding: 4px 12px; } .foot .demo-note { font-size: 10.5px; }
+    .filters button { height: 36px; } .side-h .field { min-height: 40px; }
+    .cal { min-width: 560px; } #cal-body { overflow-x: auto; }
+  }
 </style>
 </head>
 <body class="app">
@@ -190,46 +310,43 @@
   <symbol id="i-repeat" viewBox="0 0 24 24"><path d="m17 2 4 4-4 4M3 12v-2a4 4 0 0 1 4-4h14M7 22l-4-4 4-4M21 12v2a4 4 0 0 1-4 4H3"/></symbol>
   <symbol id="i-sun" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></symbol>
   <symbol id="i-moon" viewBox="0 0 24 24"><path d="M21 12.8A9 9 0 1 1 11.2 3 7 7 0 0 0 21 12.8z"/></symbol>
+  <symbol id="i-copy" viewBox="0 0 24 24"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15H4V5a1 1 0 0 1 1-1h10v1"/></symbol>
   <symbol id="i-check" viewBox="0 0 24 24"><path d="m5 12 5 5L20 7"/></symbol>
 </svg>
 <header class="topbar">
   <a class="bw-logo" href="/console"><img src="/static/assets/bw-logo.png" alt="Blue White Agency"></a>
   <div class="product">Sales Agent<small>Manager panel</small></div>
   <nav class="tabs" aria-label="Sections">
-    <a href="#leads" data-view="leads" aria-current="page">Leads</a>
-    <a href="#calendar" data-view="calendar">Calendar</a>
-    <a href="#crm" data-view="crm">CRM</a>
-    <a href="#mail" data-view="mail">Demo mailbox</a>
+    <a href="#leads" data-view="leads" aria-current="page">Leads<span class="count" id="new-count" hidden></span></a>
+    <a href="#calendar" data-view="calendar" data-staff>Calendar</a>
+    <a href="#crm" data-view="crm" data-staff>CRM</a>
+    <a href="#kb" data-view="kb" data-staff>Knowledge</a>
+    <a href="#mail" data-view="mail" data-staff>Demo mailbox</a>
     <a href="/demo#chat" target="_blank" rel="noopener">Widget ↗</a>
   </nav>
   <div class="spacer"></div>
-  <span class="demo-note">Demo by Maria Ivanova, not an official Blue White product</span>
-  <div class="who"><span>Manager</span><div class="ava" aria-hidden="true">M</div></div>
+  <div class="who"><button type="button" class="agent-btn" id="agent-btn" hidden><i></i>Agent on</button><span id="who-name"></span><div class="ava" id="who-ava" aria-hidden="true"></div><button type="button" id="who-btn">Sign in</button></div>
 </header>
 
-<section class="hero-band"><div class="hero-band__in">
-  <div><p class="eyebrow">Manager panel · live data</p><h1>Every lead, <span>one thread</span></h1><p class="sub">Web chat, Telegram and email land in the same conversation. Everything the agent said and every email is visible here.</p></div>
-  <div class="kpis" id="kpis"><div class="kpi"><em>Leads</em><strong>–</strong></div><div class="kpi"><em>Hot</em><strong>–</strong></div><div class="kpi"><em>Emails today</em><strong>–</strong></div><div class="kpi kpi--warn"><em>With manager</em><strong>–</strong></div><div class="kpi kpi--warn"><em>Proposals to approve</em><strong>–</strong></div></div>
-</div></section>
-
 <main class="page">
+  <div class="banner" id="guest-note" hidden><span><b>You are viewing as a guest.</b> You see only your own conversation from the chat widget in this browser. Managers see every lead.</span><button type="button" class="bw-btn bw-btn--outline bw-btn--sm" id="guest-login">Sign in</button></div>
+  <div class="banner" id="pause-bar" hidden></div>
   <!-- LEADS -->
   <div class="view" id="view-leads">
-    <div class="toolbar">
-      <div class="filters" role="group" aria-label="Filter leads" id="filters"></div>
-      <span class="muted" id="updated"></span>
-    </div>
-    <div class="layout">
-      <section class="panel" aria-labelledby="leads-h">
-        <div class="panel-h"><h2 id="leads-h">Inbox</h2><span class="muted">Sorted by score</span></div>
+    <h1 class="sr-only">Leads</h1>
+    <div class="inbox" id="inbox">
+      <section class="side" aria-label="Lead list">
+        <div class="side-h">
+          <div class="top"><input class="field" type="search" id="q" placeholder="Search leads" aria-label="Search leads by name, company or text">
+            <select class="field" id="sort" aria-label="Sort leads"><option value="new">Newest</option><option value="score">Score</option></select></div>
+          <div class="filters" role="group" aria-label="Filter leads" id="filters"></div>
+        </div>
         <div id="leads-body"><div class="skel" aria-hidden="true"><div></div><div></div><div></div><div></div></div><p class="sr-only" role="status">Loading leads…</p></div>
       </section>
-      <section class="panel" aria-labelledby="lead-h" id="lead-panel">
-        <div class="center">Pick a lead to see the whole conversation.</div>
-      </section>
+      <section class="conv" aria-label="Conversation" id="conv"><div class="center" style="margin:auto">Pick a lead to see the whole conversation.</div></section>
+      <aside class="info" aria-label="Lead details" id="info" hidden></aside>
     </div>
   </div>
-
 
   <!-- CALENDAR -->
   <div class="view" id="view-calendar" hidden>
@@ -263,7 +380,7 @@
       <button class="bw-btn bw-btn--outline bw-btn--sm" type="button" id="new-mail-btn">New email from a lead</button>
     </div>
     <p class="result" id="mail-flash" role="status" style="margin:-6px 0 10px"></p>
-    <p class="note" style="margin:0 0 14px">No real mailbox is connected yet. Every email the agent sends lands here, and you can answer as the lead: the reply goes through the same checks as a real Gmail message (thread, sender check, auto-replies) and the agent answers by email.</p>
+    <p class="note" style="margin:0 0 14px">Every email the agent sends lands here. Answer as the lead, and the reply goes through the same checks as a real one.</p>
     <div class="layout">
       <section class="panel" aria-labelledby="mail-h">
         <div class="panel-h"><h2 id="mail-h">All emails</h2><span class="muted" id="mail-count"></span></div>
@@ -272,13 +389,56 @@
       <section class="panel reader" id="reader"><div class="center">Pick an email to read it.</div></section>
     </div>
   </div>
+  <!-- KNOWLEDGE BASE -->
+  <div class="view" id="view-kb" hidden>
+    <p class="note" style="margin:0 0 14px">The agent answers from these documents and may quote them to leads, so add only what a client can read. It does not see prices from a new document until you confirm them.</p>
+    <div class="layout">
+      <section class="panel" aria-labelledby="kb-h">
+        <div class="panel-h"><h2 id="kb-h">Documents</h2><span class="muted" id="kb-site"></span></div>
+        <div id="kb-body"><div class="skel" aria-hidden="true"><div></div><div></div><div></div></div></div>
+      </section>
+      <div style="display:grid;gap:18px">
+        <section class="panel" aria-labelledby="kb-add-h"><div class="panel-h"><h2 id="kb-add-h">Add knowledge</h2></div>
+          <div class="compose" style="border-top:0">
+            <div class="drop" id="kb-drop"><input type="file" id="kb-file" accept=".pdf,.docx,.md,.txt"><label for="kb-file" class="bw-btn bw-btn--outline bw-btn--sm">Choose a file</label><div class="muted">or drop it here · PDF, DOCX, MD, TXT up to 10 MB</div></div>
+            <form class="kb-form" id="kb-url"><label>Or a link to a public page<input type="url" name="url" required maxlength="500" placeholder="https://…"></label><button class="bw-btn bw-btn--solid bw-btn--sm" type="submit">Add</button></form>
+            <p class="result" id="kb-msg" role="status" style="margin:0"></p>
+          </div></section>
+        <section class="panel" aria-labelledby="kb-try-h"><div class="panel-h"><h2 id="kb-try-h">Check what the agent finds</h2></div>
+          <div class="compose" style="border-top:0"><form class="kb-form" id="kb-try"><label>A client's question<input type="search" name="q" required minlength="2" maxlength="300" placeholder="e.g. How long does an SEO audit take?"></label><button class="bw-btn bw-btn--outline bw-btn--sm" type="submit">Check</button></form><div id="kb-hits" aria-live="polite"></div></div></section>
+      </div>
+    </div>
+  </div>
 </main>
+<footer class="foot"><span class="demo-note">Demo by Maria Ivanova, not an official Blue White product</span><span class="live" id="live" role="status"><i></i><span>Connecting…</span></span></footer>
 
+
+<dialog class="dlg" id="ask" aria-labelledby="ask-h"><h2 id="ask-h"></h2><p id="ask-p"></p><div class="end"><button type="button" class="bw-btn bw-btn--ghost bw-btn--sm" value="no">Cancel</button><button type="button" class="bw-btn bw-btn--solid bw-btn--sm" value="yes"></button></div></dialog>
+<dialog class="dlg" id="form" style="width:min(520px,calc(100vw - 32px))" aria-labelledby="form-h"></dialog>
+<dialog class="dlg dlg--wide" id="prop" aria-labelledby="prop-h"></dialog>
+<div class="toast" id="toast" role="status" hidden></div>
+<dialog class="dlg" id="login" aria-labelledby="login-h">
+  <h2 id="login-h">Sign in to the panel</h2>
+  <p class="note" id="login-note">Managers and admins use the same form: the password decides the role.</p>
+  <form class="compose" id="login-form">
+    <label id="login-pw">Password<input type="password" name="password" autocomplete="current-password" maxlength="200"></label>
+    <p class="err" id="login-msg" role="alert" style="margin:0"></p>
+    <div class="row" id="login-row"><button class="bw-btn bw-btn--solid bw-btn--sm" type="submit">Sign in</button><button class="bw-btn bw-btn--ghost bw-btn--sm" type="button" data-close>Stay a guest</button></div>
+    <div class="row" id="login-open" hidden><button class="bw-btn bw-btn--solid bw-btn--sm" type="button" data-role="admin">Admin</button><button class="bw-btn bw-btn--outline bw-btn--sm" type="button" data-role="manager">Manager</button><button class="bw-btn bw-btn--outline bw-btn--sm" type="button" data-role="guest">Guest</button></div>
+  </form>
+</dialog>
 <script>
 (function () {
   "use strict";
+  var nativeFetch = window.fetch.bind(window);
+  function fetch(url, o) {  // заголовок панели: чужой сайт его поставить не может; сессия виджета нужна гостю
+    o = Object.assign({}, o); var sid = null;
+    try { sid = localStorage.getItem("bw_sid"); } catch (e) {}
+    o.headers = Object.assign({ "X-BW-Panel": "1" }, sid ? { "X-BW-Session": sid } : {}, o.headers);
+    return nativeFetch(url, o).then(function (r) { if (r.status === 401 && state.role && state.role !== "guest") loadMe(); return r; });
+  }
   var API = "/api/admin";
-  var state = { leads: [], filter: "all", lead: null, mails: [], mail: null };
+  var state = { leads: [], filter: "all", sort: "new", q: "", lead: null, detail: null, drafts: {}, mails: [], mail: null };
   var CH = { web: ["Web chat", "i-web"], telegram: ["Telegram", "i-tg"], email: ["Email", "i-mail"] };
 
   function esc(s) { return String(s == null ? "" : s).replace(/[&<>"']/g, function (c) { return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]; }); }
@@ -293,20 +453,46 @@
   function get(url) { return fetch(url, { credentials: "same-origin" }).then(function (r) { if (!r.ok) throw new Error(r.status); return r.json(); }); }
   function scoreEl(n) { var cls = n >= 70 ? " score--hot" : n < 30 ? " score--low" : ""; return '<span class="score' + cls + '" aria-label="Score ' + n + ' of 100">' + n + '<i><b style="width:' + n + '%"></b></i></span>'; }
 
-  // ---------------- views
-  function show(view) {
+  // ---------------- сообщения и вопросы вместо alert/confirm
+  var toastT;
+  function toast(text, bad) {
+    var el = document.getElementById("toast"); el.textContent = text; el.className = "toast" + (bad ? " toast--bad" : ""); el.hidden = false;
+    clearTimeout(toastT); toastT = setTimeout(function () { el.hidden = true; }, bad ? 7000 : 3500);
+  }
+  function oops(e) { toast(e.message, true); }
+  function ask(title, text, yes, danger) {
+    var d = document.getElementById("ask"), b = d.querySelector("[value=yes]");
+    document.getElementById("ask-h").textContent = title; document.getElementById("ask-p").textContent = text;
+    b.textContent = yes; b.className = "bw-btn bw-btn--sm bw-btn--" + (danger ? "danger" : "solid");
+    return new Promise(function (done) {
+      function end(v) { d.onclick = d.onclose = null; if (d.open) d.close(); done(v); }
+      d.onclose = function () { end(false); };
+      d.onclick = function (e) { if (e.target === d || e.target.value === "no") end(false); else if (e.target.value === "yes") end(true); };
+      d.showModal();
+    });
+  }
+  function put(id, html) {  // меняем кусок страницы, только если он правда изменился: ничего не мигает и не сбивается
+    var el = document.getElementById(id); if (!el || el._h === html) return false;
+    el._h = html; el.innerHTML = html; return true;
+  }
+
+  // ---------------- адрес страницы: #leads, #lead-12, #calendar… Работают «назад» и ссылки
+  function route() {
+    var h = location.hash.slice(1), m = h.match(/^lead-(\d+)$/), view = m ? "leads" : h;
+    if (["calendar", "crm", "kb", "mail"].indexOf(view) < 0 || !staff()) view = "leads";
+    state.view = view;
     document.querySelectorAll(".view").forEach(function (v) { v.hidden = v.id !== "view-" + view; });
     document.querySelectorAll(".tabs a[data-view]").forEach(function (a) { if (a.dataset.view === view) a.setAttribute("aria-current", "page"); else a.removeAttribute("aria-current"); });
-    if (view === "mail") loadMail(); else if (view === "calendar") { loadCal(); loadLeads(); } else if (view === "crm") { loadCrm(); loadLeads(); } else loadLeads();
+    if (view === "leads") { if (m) openLead(+m[1]); else closeLead(); }
+    else ({ mail: loadMail, calendar: loadCal, crm: loadCrm, kb: loadKb })[view]();
+    if (view !== "leads" || !state.loaded) loadLeads();
   }
-  document.querySelectorAll(".tabs a[data-view]").forEach(function (a) { a.addEventListener("click", function (e) { e.preventDefault(); history.replaceState(null, "", "#" + a.dataset.view); show(a.dataset.view); }); });
-
 
   // ---------------- calendar
   var calStart = null;
   function hm(i) { var m = 9 * 60 + i * 30; return ("0" + Math.floor(m / 60)).slice(-2) + ":" + ("0" + m % 60).slice(-2); }
   function fmtDay(iso, opt) { return new Date(iso + "T12:00:00").toLocaleDateString("en-GB", opt); }
-  function toLead(root) { root.querySelectorAll("[data-lead]").forEach(function (a) { a.addEventListener("click", function (e) { e.preventDefault(); state.lead = +a.dataset.lead; history.replaceState(null, "", "#leads"); show("leads"); }); }); }
+
   function loadCal() {
     return get(API + "/calendar" + (calStart ? "?start=" + calStart : "")).then(function (d) {
       calStart = d.week[0];
@@ -324,18 +510,18 @@
           var m = byKey[day + " " + t], free = (d.free[day] || []).indexOf(t) >= 0;
           var past = new Date(day + "T" + t + ":00") < now;   // приблизительно: время браузера
           var cls = "c" + (m ? "" : free ? " free" : d.error ? "" : " busy") + (past ? " past" : "");
-          html += '<div class="' + cls + '" role="gridcell">' + (m ? '<a class="ev" href="#leads" data-lead="' + m.lead_id + '" title="' + esc(m.who + " · " + m.time + (m.lead_time ? " · lead: " + m.lead_time : "")) + '">' + esc(m.time + " " + m.who) + "</a>" : (free ? '<span class="sr-only">' + t + " free</span>" : "")) + "</div>";
+          html += '<div class="' + cls + '" role="gridcell">' + (m ? '<a class="ev" href="#lead-' + m.lead_id + '" title="' + esc(m.who + " · " + m.time + (m.lead_time ? " · lead: " + m.lead_time : "")) + '">' + esc(m.time + " " + m.who) + "</a>" : (free ? '<span class="sr-only">' + t + " free</span>" : "")) + "</div>";
         });
       }
       html += '</div><div class="legend"><span><i style="background:var(--bw-navy-800)"></i>Booked by the agent (click to open the lead)</span><span><i style="background:#E9F7EF;box-shadow:inset 3px 0 0 #8FD1A8"></i>Free in the calendar</span><span><i style="background:repeating-linear-gradient(135deg,#E3E7EB 0 3px,#F7F8FA 3px 6px)"></i>Busy or not bookable</span></div>';
-      var body = document.getElementById("cal-body"); body.innerHTML = html; toLead(body);
+      var body = document.getElementById("cal-body"); body.innerHTML = html;
       var up = document.getElementById("up-body");
       up.innerHTML = d.upcoming.length ? '<ul class="up">' + d.upcoming.map(function (m) {
         return "<li><b>" + esc(m.who) + "</b>" + esc(fmtDay(m.day, { weekday: "short", day: "numeric", month: "short" }) + ", " + m.time + " Riga") +
           (m.lead_time ? '<br><span class="muted">Lead: ' + esc(m.lead_time) + "</span>" : "") +
-          '<br><a href="#leads" data-lead="' + m.lead_id + '">Open lead</a>' + (m.url ? ' · <a href="' + esc(m.url) + '" target="_blank" rel="noopener">Video ↗</a>' : "") + "</li>";
+          '<br><a href="#lead-' + m.lead_id + '">Open lead</a>' + (m.url ? ' · <a href="' + esc(m.url) + '" target="_blank" rel="noopener">Video ↗</a>' : "") + "</li>";
       }).join("") + "</ul>" : '<div class="center">No meetings booked yet. When a lead picks a time in the chat, it appears here.</div>';
-      toLead(up);
+     
     }).catch(function () { document.getElementById("cal-body").innerHTML = '<div class="center">Could not load the calendar. Reload the page.</div>'; });
   }
   document.getElementById("wk-prev").addEventListener("click", function () { var x = new Date(calStart + "T12:00:00"); x.setDate(x.getDate() - 7); calStart = x.toISOString().slice(0, 10); loadCal(); });
@@ -350,7 +536,7 @@
       var kept = Object.keys(d.kept_out).map(function (k) { return d.kept_out[k] + " " + k; }).join(", ");
       document.getElementById("crm-sum").innerHTML = "<span>Open pipeline <strong>" + d.pipeline_eur_month.toLocaleString("en-GB").replace(/,/g, " ") + " €</strong>/month</span>" +
         '<span class="muted">Only leads with score ≥ ' + d.min_score + " (or handed to a manager) go to CRM" + (kept ? "; kept out: " + esc(kept) : "") + "</span>";
-      document.getElementById("crm-board").innerHTML = d.columns.map(function (c) {
+      document.getElementById("crm-board").innerHTML = d.columns.filter(function (c) { return c.key !== "failed" || c.deals.length; }).map(function (c) {
         return '<section class="col col--' + c.key + '" aria-label="' + esc(c.title) + '"><h3>' + esc(c.title) + "<span>" + c.deals.length + "</span></h3>" +
           (c.deals.length ? c.deals.map(function (x) {
             var when = x.synced_at ? new Date(x.synced_at).toLocaleString("en-GB", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" }) : "";
@@ -361,182 +547,378 @@
               (x.meeting ? '<div class="sub">Meeting: ' + esc(x.meeting.riga) + "</div>" : "") +
               (x.error ? '<div class="err">' + esc(x.error) + "</div>" : "") +
               '<div class="sub">' + (x.deal_id ? "deal " + esc(x.deal_id) + (when ? " · synced " + esc(when) : "") : "not sent yet") + (x.pending_changes ? " · changes waiting" : "") + "</div>" +
-              '<div class="row2"><a href="#leads" data-lead="' + x.lead_id + '">Open lead</a>' + (x.deal_id && !x.pending_changes && !x.error ? "" : ' · <button class="bw-btn bw-btn--outline bw-btn--sm" type="button" data-sync="' + x.lead_id + '">' + (x.error ? "Retry" : "Send now") + "</button>") + (x.deal_url ? ' · <a href="' + esc(x.deal_url) + '" target="_blank" rel="noopener">HubSpot ↗</a>' : "") + "</div></article>";
+              '<div class="row2"><a href="#lead-' + x.lead_id + '">Open lead</a>' + (x.deal_id && !x.pending_changes && !x.error ? "" : ' · <button class="bw-btn bw-btn--outline bw-btn--sm" type="button" data-sync="' + x.lead_id + '">' + (x.error ? "Retry" : "Send now") + "</button>") + (x.deal_url ? ' · <a href="' + esc(x.deal_url) + '" target="_blank" rel="noopener">HubSpot ↗</a>' : "") + "</div></article>";
           }).join("") : '<div class="empty-col">No deals</div>') + "</section>";
       }).join("");
-      toLead(document.getElementById("crm-board"));
+     
       document.querySelectorAll("#crm-board [data-sync]").forEach(function (b) { b.addEventListener("click", function () {
         b.disabled = true; b.textContent = "Sending…";
-        fetch(API + "/leads/" + b.dataset.sync + "/crm-sync", { method: "POST", credentials: "same-origin" }).then(function () { loadCrm(); }, function () { loadCrm(); });
+        fetch(API + "/leads/" + b.dataset.sync + "/crm-sync", { method: "POST", credentials: "same-origin" }).then(function (r) { if (!r.ok) toast("Could not send this lead to the CRM.", true); loadCrm(); }, function () { toast("No connection. Try again.", true); loadCrm(); });
       }); });
     }).catch(function () { document.getElementById("crm-board").innerHTML = '<div class="center">Could not load the CRM view. Reload the page.</div>'; });
   }
 
-  // ---------------- leads
-  var FILTERS = [["all", "All", function () { return true; }], ["hot", "Hot", function (l) { return l.label === "hot"; }],
-    ["manager", "Manager", function (l) { return l.stage === "Manager"; }],
-    ["approve", "To approve", function (l) { return l.proposal === "pending" || l.proposal === "failed"; }], ["filtered", "Filtered", function (l) { return l.stage === "Filtered"; }]];
+  // ---------------- leads: список
+  function waits(l) { return l.stage === "Manager" || l.paused || !!l.duplicate_of || l.proposal === "pending" || l.proposal === "failed"; }
+  var FILTERS = [["all", "All", function () { return true; }], ["you", "Needs you", waits],
+    ["hot", "Hot", function (l) { return l.label === "hot"; }],
+    ["filtered", "Filtered", function (l) { return l.stage === "Filtered"; }]];
+  function titleOf(l) { return l.company || l.name || "Visitor #" + l.id; }
+
+  // «непрочитано» живёт в этом браузере: время последнего сообщения лида, которое менеджер видел
+  var seen = null; try { seen = JSON.parse(localStorage.getItem("bw_seen")); } catch (e) {}
+  function isNew(l) { return !!seen && !!l.last_in_at && l.last_in_at > (seen[l.id] || ""); }
+  function saveSeen() { try { localStorage.setItem("bw_seen", JSON.stringify(seen)); } catch (e) {} }
+  function seenNow() {  // открытый на экране лид прочитан
+    var l = state.leads.filter(function (x) { return x.id === state.lead; })[0];
+    if (!l || document.hidden || state.view !== "leads" || !l.last_in_at || seen[l.id] === l.last_in_at) return;
+    seen[l.id] = l.last_in_at; saveSeen(); renderLeads();
+  }
   function loadLeads() {
     return get(API + "/leads").then(function (d) {
-      state.leads = d.leads;
-      var k = d.kpi, el = document.getElementById("kpis").querySelectorAll("strong");
-      el[0].textContent = k.total; el[1].textContent = k.hot; el[2].textContent = k.emails_today; el[3].textContent = k.with_manager; el[4].textContent = k.to_approve;
-      document.getElementById("updated").textContent = "Updated " + when(new Date().toISOString());
-      renderFilters(); renderLeads();
-      if (!state.lead && d.leads.length) openLead(d.leads[0].id); else if (state.lead) openLead(state.lead, true);
+      state.leads = d.leads; state.loaded = true;
+      if (!seen) { seen = {}; d.leads.forEach(function (l) { seen[l.id] = l.last_in_at; }); saveSeen(); }  // первый вход: старое не считаем новым
+      seenNow(); renderFilters(); renderLeads();
+      // на широком экране сразу открываем верхний разговор, на телефоне сначала список
+      if (state.view === "leads" && !state.lead && innerWidth > 860 && !/^#lead-/.test(location.hash)) { var top = shown()[0]; if (top) location.replace("#lead-" + top.id); }
     }).catch(function (e) {
+      if (state.loaded) return;  // список уже на экране: разовый сбой его не стирает, статус связи внизу
       document.getElementById("leads-body").innerHTML = '<div class="center" role="alert"><div><span class="err">Could not load leads</span><p>Server answered ' + esc(e.message) + '. Try again in a moment.</p><button class="bw-btn bw-btn--outline bw-btn--sm" type="button" onclick="location.reload()">Retry</button></div></div>';
     });
   }
   function renderFilters() {
-    document.getElementById("filters").innerHTML = FILTERS.map(function (f) {
-      var n = state.leads.filter(f[2]).length;
-      return '<button type="button" data-f="' + f[0] + '" aria-pressed="' + (state.filter === f[0]) + '">' + f[1] + " " + n + "</button>";
-    }).join("");
-    document.querySelectorAll("#filters button").forEach(function (b) { b.addEventListener("click", function () { state.filter = b.dataset.f; renderFilters(); renderLeads(); }); });
+    put("filters", FILTERS.map(function (f) {
+      return '<button type="button" data-f="' + f[0] + '" aria-pressed="' + (state.filter === f[0]) + '">' + f[1] + " " + state.leads.filter(f[2]).length + "</button>";
+    }).join(""));
+    var n = state.leads.filter(isNew).length, c = document.getElementById("new-count");
+    c.hidden = !n; c.textContent = n; c.title = n + " with new messages";
+    document.title = (n ? "(" + n + ") " : "") + "Manager panel · BlueWhite Sales Agent (demo)";
+  }
+  document.getElementById("filters").addEventListener("click", function (e) { var b = e.target.closest("button"); if (!b) return; state.filter = b.dataset.f; renderFilters(); renderLeads(); });
+  document.getElementById("q").addEventListener("input", function () { state.q = this.value; renderLeads(); });
+  document.getElementById("sort").addEventListener("change", function () { state.sort = this.value; renderLeads(); });
+  document.addEventListener("keydown", function (e) {
+    if (e.key === "/" && !/^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName) && state.view === "leads" && !document.querySelector("dialog[open]")) { e.preventDefault(); document.getElementById("q").focus(); }
+  });
+  function shown() {
+    var f = FILTERS.filter(function (x) { return x[0] === state.filter; })[0][2], q = state.q.trim().toLowerCase();
+    return state.leads.filter(function (l) {
+      return f(l) && (!q || [l.name, l.company, l.niche, l.market, l.first, l.last, "#" + l.id].join(" ").toLowerCase().indexOf(q) >= 0);
+    }).sort(function (a, b) { return (state.sort === "score" ? b.score - a.score : 0) || (a.last_at < b.last_at ? 1 : a.last_at > b.last_at ? -1 : 0); });
   }
   function renderLeads() {
-    var f = FILTERS.filter(function (x) { return x[0] === state.filter; })[0][2];
-    var rows = state.leads.filter(f);
-    var box = document.getElementById("leads-body");
-    if (!rows.length) { box.innerHTML = '<div class="center"><div><strong>No leads here yet</strong><p>New chats from the widget, Telegram and email will appear here.</p><a class="bw-btn bw-btn--solid bw-btn--sm" href="/demo#chat" target="_blank" rel="noopener">Open the widget</a></div></div>'; return; }
-    box.innerHTML = '<table class="grid"><thead><tr><th>Lead</th><th>Score</th><th>Channels</th><th>Stage</th><th class="hide-sm">Last</th></tr></thead><tbody>' + rows.map(function (l) {
-      var title = l.name || l.company || ("Visitor #" + l.id);
-      var sub = [l.company && l.name ? l.company : null, l.niche, l.market].filter(Boolean).join(" · ") || ("“" + l.first + "”");
-      return '<tr tabindex="0" data-id="' + l.id + '" aria-selected="' + (state.lead === l.id) + '"><td><div class="lead-name">' + esc(title) + "<small>" + esc(sub) + "</small></div></td><td>" + scoreEl(l.score) +
-        '</td><td><div class="chs">' + ["web", "telegram", "email"].map(function (c) { return chip(c, l.channels.indexOf(c) >= 0); }).join("") +
-        '</div></td><td><span class="bw-chip' + (l.tone ? " bw-chip--" + l.tone : "") + '">' + esc(l.stage) + "</span>" + (l.duplicate_of ? ' <span class="bw-chip bw-chip--warn" title="Same person as lead #' + l.duplicate_of + '?">Dup?</span>' : "") +
-        (l.proposal === "pending" || l.proposal === "failed" ? ' <span class="bw-chip bw-chip--warn">Proposal to approve</span>' : l.proposal === "sent" ? ' <span class="bw-chip bw-chip--ok">Proposal sent</span>' : "") +
-        '</td><td class="hide-sm muted">' + when(l.last_at) + "</td></tr>";
-    }).join("") + "</tbody></table>";
-    box.querySelectorAll("tbody tr").forEach(function (tr) {
-      var go = function () { openLead(+tr.dataset.id); if (innerWidth <= 1100) document.getElementById("lead-panel").scrollIntoView({ behavior: "smooth" }); };
-      tr.addEventListener("click", go);
-      tr.addEventListener("keydown", function (e) { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); go(); } });
-    });
-  }
-  var FACT_ORDER = ["company", "website", "niche", "market", "role", "budget_eur_month", "deal_size_eur", "timeline_months", "is_b2b", "has_outbound_team", "claimed_email"];
-  var FACT_LABEL = { budget_eur_month: "budget €/mo", deal_size_eur: "deal €", timeline_months: "start in, months", is_b2b: "B2B", has_outbound_team: "own sales team", claimed_email: "email" };
-  function factVal(v) { var n = Number(v); return v !== "" && isFinite(n) && String(v).match(/^\d+(\.0+)?$/) ? n.toLocaleString("ru-RU") : v === "true" ? "yes" : v === "false" ? "no" : v; }
-  // HubSpot: что ушло в CRM. Кнопка отправляет лида сейчас (после сбоя или до первой отправки).
-  function hsRow(l) {
-    var c = l.crm || {}, demo = c.mode === "mock" ? ' <span class="muted">· demo mode: kept here, not sent to HubSpot</span>' : "";
-    var btn = function (label) { return '<button type="button" class="bw-btn bw-btn--outline bw-btn--sm" data-crm-sync>' + label + "</button>"; };
-    var body;
-    if (c.status === "ok") body = '<span class="bw-chip bw-chip--ok">✓ Saved</span><span class="muted">deal ' + esc(c.deal_id || "") + " · " + when(c.synced_at) + "</span>" +
-      (c.deal_url ? '<a href="' + esc(c.deal_url) + '" target="_blank" rel="noopener">Open in HubSpot ↗</a>' : "") + demo;
-    else if (c.status === "failed") body = '<span class="bw-chip bw-chip--danger">✕ Not saved</span><span class="err">' + esc(c.error || "") + "</span>" + btn("Retry");
-    else if (c.status === "pending") body = '<span class="bw-chip">Not sent yet</span>' + btn("Send now");
-    else body = '<span class="muted">Not sent: ' + esc(c.why || "not a qualified lead") + "</span>";
-    return '<div class="hs" role="status" aria-live="polite"><span class="lbl">HubSpot</span>' + body + '<span class="result" id="crm-res"></span></div>';
-  }
-  function crmSync(id, btn) {
-    btn.disabled = true; btn.textContent = "Sending…";
-    fetch(API + "/leads/" + id + "/crm-sync", { method: "POST", credentials: "same-origin" })
-      .then(function (r) { return r.json().then(function (d) { if (!r.ok) throw new Error(d.detail || r.status); return d; }); })
-      .then(function () { openLead(id, true); })
-      .catch(function (e) { var res = document.getElementById("crm-res"); if (res) { res.textContent = "✕ " + e.message; res.className = "result err"; } btn.disabled = false; btn.textContent = "Retry"; });
-  }
-  function openLead(id, quiet) {
-    state.lead = id;
-    document.querySelectorAll("#leads-body tbody tr").forEach(function (tr) { tr.setAttribute("aria-selected", String(+tr.dataset.id === id)); });
-    var panel = document.getElementById("lead-panel");
-    if (!quiet) panel.innerHTML = '<div class="skel" aria-hidden="true"><div></div><div></div><div></div></div>';
-    get(API + "/leads/" + id).then(function (l) {
-      var title = (l.name || (l.facts.company ? l.facts.company : "Visitor #" + l.id)) + (l.name && l.facts.company ? " · " + l.facts.company : "");
-      var sub = [l.facts.role, l.facts.niche, l.facts.market].filter(Boolean).join(" · ");
-      var facts = FACT_ORDER.filter(function (k) { return l.facts[k]; }).map(function (k) { var extra = k === "claimed_email" ? (l.channels.email ? " ✓ confirmed" : " · not confirmed") : "";
-        return "<span><b>" + esc(FACT_LABEL[k] || k.replace(/_/g, " ")) + ":</b> " + esc(factVal(l.facts[k]) + extra) + "</span>"; }).join("");
-      var hs = hsRow(l);
-      var mt = l.meeting ? '<div class="meet"><b>' + (l.meeting.past ? "Meeting was:" : "Meeting booked:") + "</b> " + esc(l.meeting.riga) +
-        (l.meeting.lead ? " · lead's time " + esc(l.meeting.lead) : "") +
-        (l.meeting.url ? ' · <a href="' + esc(l.meeting.url) + '" target="_blank" rel="noopener">Video link ↗</a>' : "") + " · via Cal.com</div>" : "";
-      var hand = l.facts.handoff ? '<div class="handoff"><b>Handed to manager:</b> ' + esc(String(l.facts.handoff).replace(/^\w+:\s*/, "")) + "</div>" : "";
-      var why = l.why.map(function (w) { var m = w.match(/^([+-]\d+)\s*(.*)$/); return m ? "<span><b" + (m[1][0] === "-" ? ' style="color:var(--bw-danger)"' : "") + ">" + esc(m[1]) + "</b> " + esc(m[2]) + "</span>" : "<span>" + esc(w) + "</span>"; }).join("");
-      var lastCh = null, thread = l.thread.map(function (m) {
-        var out = "";
-        if (lastCh && m.channel !== lastCh) out += '<div class="t-sys">' + chip(m.channel, true) + "Continued in " + CH[m.channel][0] + " · same thread</div>";
-        lastCh = m.channel;
-        var agent = m.direction === "out";
-        var flags = (m.route && m.route !== "agent" ? '<span class="flag">' + esc(m.route.replace("template:", "template · ")) + "</span>" : "") +
-          (m.filters && m.filters.length && m.route === "agent" ? '<span class="flag">checks: ' + esc(m.filters.join(", ")) + "</span>" : "") +
-          (m.stage ? '<span class="flag">stage: ' + esc(m.stage) + "</span>" : "") +
-          (m.redacted && m.redacted.length ? '<span class="flag">removed: ' + esc(m.redacted.join(", ")) + "</span>" : "") +
-          (m.request_id ? '<span class="flag" title="Request id: every step of this answer in the trace">req ' + esc(m.request_id.slice(0, 8)) + "</span>" : "");
-        return out + '<div class="t-msg ' + (agent ? "agent" : "lead") + '">' + chip(m.channel, true) + '<div class="bubble"><span class="by">' + (agent ? "Agent" : esc(l.name || "Lead")) + " · " + CH[m.channel][0] + " · " + when(m.at) + "</span>" + esc(m.text) + (flags ? "<br>" + flags : "") + "</div></div>";
-      }).join("");
-      var ch = ["web", "telegram", "email"].map(function (c) { return l.channels[c] ? chip(c, true) + '<span class="muted">' + esc(c === "web" ? "linked" : l.channels[c][0]) + "</span>" : ""; }).join(" ");
-      panel.innerHTML = '<div class="lead-top"><div><h2 id="lead-h">' + esc(title) + '</h2><div class="muted">' + esc(sub || "No facts yet") + "</div></div>" + scoreEl(l.score) +
-        (why ? '<div class="why" aria-label="Why this score">' + why + "</div>" : "") + (facts ? '<div class="facts">' + facts + "</div>" : "") + mt + hand + hs + "</div>" +
-        propCard(l.proposal) +
-        '<div class="thread" aria-label="Conversation, all channels" id="thread">' + (thread || '<div class="center">No messages yet.</div>') + "</div>" +
-        '<div class="crm">' + ch + (l.duplicate_of ? '<span class="bw-chip bw-chip--warn">Possible duplicate of lead #' + l.duplicate_of + "</span>" : "") +
-        (l.emails.length ? '<a href="#mail" data-goto-mail style="margin-left:auto">' + l.emails.length + " email" + (l.emails.length > 1 ? "s" : "") + " in demo mailbox →</a>" : "") + "</div>";
-      var t = document.getElementById("thread"); t.scrollTop = t.scrollHeight;
-      var sb = panel.querySelector("[data-crm-sync]"); if (sb) sb.addEventListener("click", function () { crmSync(l.id, sb); });
-      bindProp(panel, l);
-      var g = panel.querySelector("[data-goto-mail]"); if (g) g.addEventListener("click", function (e) { e.preventDefault(); history.replaceState(null, "", "#mail"); show("mail"); });
-    }).catch(function (e) { panel.innerHTML = '<div class="center" role="alert"><span class="err">Could not open lead (' + esc(e.message) + ")</span></div>"; });
+    var rows = shown();
+    if (!rows.length) {
+      put("leads-body", state.leads.length ? '<div class="center"><div><strong>Nothing matches</strong><p>Try another filter or clear the search.</p></div></div>'
+        : '<div class="center"><div><strong>No leads here yet</strong><p>New chats from the widget, Telegram and email will appear here.</p><a class="bw-btn bw-btn--solid bw-btn--sm" href="/demo#chat" target="_blank" rel="noopener">Open the widget</a></div></div>');
+      return;
+    }
+    put("leads-body", '<ul class="rows">' + rows.map(function (l) {
+      var title = titleOf(l), who = l.name && l.company ? l.name : "", fresh = isNew(l);
+      var tag = function (t, tone) { return '<span class="bw-chip' + (tone ? " bw-chip--" + tone : "") + '">' + esc(t) + "</span>"; };
+      return '<li><a class="row-l' + (fresh ? " new" : "") + '" href="#lead-' + l.id + '"' + (state.lead === l.id ? ' aria-current="true"' : "") + '><span class="nm">' + esc(title) + (who ? " <small>" + esc(who) + "</small>" : "") + "</span><time>" + when(l.last_at) + "</time>" +
+        '<span class="sn">' + (l.last_by === "lead" ? "" : l.last_by === "manager" ? (staff() ? "You: " : "Manager: ") : "Agent: ") + esc(l.last || l.first) + "</span>" + (fresh ? '<span class="dot"><span class="sr-only">New message</span></span>' : "<span></span>") +
+        '<span class="tags">' + tag(l.stage === "Manager" ? "Wants a manager" : l.stage, l.tone) +
+        (l.proposal === "pending" || l.proposal === "failed" ? tag("Proposal to approve", "warn") : l.proposal === "sent" ? tag("Proposal sent", "ok") : "") +
+        (l.paused ? tag(staff() ? "You lead" : "With a manager", "warn") : "") + (l.duplicate_of ? tag("Duplicate?", "warn") : "") +
+        '<span class="end">' + l.channels.map(function (c) { return '<span title="' + CH[c][0] + '">' + ico(CH[c][1]) + "</span>"; }).join("") + '<span class="pts" title="Score, out of 100">' + l.score + "</span></span></span></a></li>";
+    }).join("") + "</ul>");
   }
 
-  // ---------------- предложение: черновик агента, менеджер правит и отправляет (docs/proposals.md)
-  function eur(n) { return Number(n).toLocaleString("ru-RU") + " €"; }
-  function propCard(p) {
-    if (!p) return "";
-    var money = [p.monthly_eur ? "from " + eur(p.monthly_eur) + "/mo" : "", p.once_eur ? eur(p.once_eur) + " one-off" : ""].filter(Boolean).join(" + ");
-    var head = '<div class="approval-h"><strong>Proposal #' + p.id + " · " + esc(p.services.join(" + ")) + " · " + esc(money) + "</strong>";
-    if (p.status === "sent") return '<div class="approval-wrap"><div class="meet"><b>Proposal sent</b> by email · ' + esc(p.services.join(" + ")) + " · " + esc(money) +
-      " · approved in " + esc(p.decided_by || "panel") + " · " + when(p.decided_at) + "</div></div>";
-    if (p.status === "rejected") return '<div class="approval-wrap"><div class="handoff" style="background:#F1F3F6;color:#4A5568"><b>Proposal rejected</b> · nothing was sent to the lead</div></div>';
-    var warn = (p.flags.indexOf("budget_below_price") >= 0 ? '<span class="bw-chip bw-chip--warn">Budget below price</span> ' : "") +
-      (!p.has_email ? '<span class="bw-chip bw-chip--danger">No confirmed email yet</span> ' : "") +
-      (p.edited ? '<span class="bw-chip">Edited</span> ' : "") + (p.status === "failed" ? '<span class="bw-chip bw-chip--danger">Not sent</span>' : "");
-    return '<div class="approval-wrap"><section class="approval" aria-label="Proposal waiting for approval">' + head + '<span class="bw-chip bw-chip--warn">Waits for you</span></div>' +
-      (warn ? '<div style="margin-bottom:8px">' + warn + "</div>" : "") +
-      (p.error ? '<p class="err" role="alert" style="margin:0 0 8px">' + esc(p.error) + "</p>" : "") +
-      '<label class="muted" for="prop-subj" style="font-size:12px">Subject</label><input id="prop-subj" class="prop-in" value="' + esc(p.subject) + '">' +
-      '<label class="muted" for="prop-body" style="font-size:12px">Email text · prices only from the price list</label><textarea id="prop-body" class="prop-in" rows="9">' + esc(p.body) + "</textarea>" +
-      '<p class="err" id="prop-msg" role="status" style="margin:6px 0 0"></p>' +
-      '<div class="prop-act"><button type="button" class="bw-btn bw-btn--solid bw-btn--sm" data-prop="send"' + (p.can_send ? "" : ' disabled title="The lead has no confirmed email yet: the agent asks for it in the chat"') + ">" + (p.status === "failed" ? "Retry sending" : "Send to lead") + "</button>" +
-      '<button type="button" class="bw-btn bw-btn--outline bw-btn--sm" data-prop="save">Save edits</button>' +
-      '<button type="button" class="bw-btn bw-btn--ghost bw-btn--sm" data-prop="reject">Reject</button></div>' +
-      (!p.has_email ? '<p class="muted prop-hint">Sending unlocks when the lead confirms an email: the agent asks for it in the chat.</p>' : "") + "</section></div>";
+  // ---------------- leads: разговор. Каждая часть обновляется отдельно, поле ответа живое обновление не трогает
+  function eur(n) { return Number(n).toLocaleString("en-GB").replace(/,/g, " ") + " €"; }
+  function factVal(k, v) {
+    if (k === "budget_eur_month") return isFinite(+v) ? eur(v) + " a month" : v;
+    if (k === "deal_size_eur") return isFinite(+v) ? eur(v) : v;
+    if (k === "timeline_months") return isFinite(+v) ? (+v < 1 ? "right away" : "in " + +v + (+v === 1 ? " month" : " months")) : v;
+    return v === "true" ? "yes" : v === "false" ? "no" : v;
   }
-  function bindProp(panel, l) {
-    var p = l.proposal; if (!p) return;
-    var msg = panel.querySelector("#prop-msg");
-    function call(method, path, body) {
-      return fetch(API + "/proposals/" + p.id + path, { method: method, credentials: "same-origin", headers: { "Content-Type": "application/json" }, body: body ? JSON.stringify(body) : undefined })
-        .then(function (r) { return r.json().then(function (j) { if (!r.ok) throw new Error(j.detail || r.status); return j; }); });
+  function lastChannel(l) { var c = null; l.thread.forEach(function (m) { if (m.direction === "in") c = m.channel; }); return c; }
+  var wide = function () { return innerWidth >= 1280; };
+  state.info = null; state.tech = false;
+
+  function closeLead() {
+    state.lead = null; state.detail = null;
+    document.getElementById("inbox").classList.remove("lead-open", "info-on"); document.getElementById("info").hidden = true;
+    var c = document.getElementById("conv"); c.dataset.id = ""; c.innerHTML = '<div class="center" style="margin:auto">Pick a lead to see the whole conversation.</div>';
+    if (state.loaded) { renderLeads(); if (innerWidth > 860) loadLeads(); }
+  }
+  function openLead(id) {
+    state.lead = id; state.detail = null;
+    var c = document.getElementById("conv");
+    c.dataset.id = "";
+    c.innerHTML = '<div class="skel" aria-hidden="true"><div></div><div></div><div></div></div>';
+    document.getElementById("info").hidden = true;
+    document.getElementById("inbox").classList.add("lead-open");
+    if (state.loaded) { seenNow(); renderFilters(); renderLeads(); }
+    return loadLead(id);
+  }
+  function loadLead(id) {
+    return get(API + "/leads/" + id).then(function (l) {
+      if (state.lead !== id) return;  // пока грузили, открыли другого
+      if (l.id !== id) { location.replace("#lead-" + l.id); return; }  // лида склеили: показываем того, к кому он перешёл
+      state.detail = l; drawLead(l); seenNow();
+    }).catch(function (e) {
+      if (state.lead !== id || state.detail) return;
+      document.getElementById("conv").innerHTML = '<div class="center" style="margin:auto" role="alert"><div>' + (e.message === "404" ? "<strong>No such lead</strong><p>It may have been removed" + (staff() ? "" : ", or you need to sign in to see it") + ".</p>" : '<span class="err">Could not open this lead (' + esc(e.message) + ")</span>") + '<p><a href="#leads">Back to the list</a></p></div></div>';
+    });
+  }
+  function drawLead(l) {
+    var c = document.getElementById("conv"), first = c.dataset.id !== String(l.id);
+    if (first) {
+      c.dataset.id = l.id;
+      c.innerHTML = '<header class="conv-h" id="l-head"></header><div id="l-bars"></div><div class="thread-w"><div class="thread" id="thread" tabindex="0" aria-label="Conversation, all channels"></div><button type="button" class="bw-btn bw-btn--solid bw-btn--sm jump" id="jump" data-act="jump" hidden>New messages ↓</button></div><div id="l-write"></div>';
+      document.getElementById("info")._h = null;
+      document.getElementById("thread").addEventListener("scroll", function () { var j = document.getElementById("jump"); if (j && atEnd(this)) j.hidden = true; });
     }
-    function edits() { return { subject: panel.querySelector("#prop-subj").value, body: panel.querySelector("#prop-body").value }; }
-    function changed() { var e = edits(); return e.subject !== p.subject || e.body !== p.body; }
-    panel.querySelectorAll("[data-prop]").forEach(function (b) {
-      b.addEventListener("click", function () {
-        var a = b.dataset.prop; msg.textContent = "";
-        if (a === "reject" && !confirm("Reject this proposal? Nothing will be sent to the lead.")) return;
-        if (a === "send" && !confirm("Send this proposal to the lead's confirmed email now?")) return;
-        b.disabled = true; var old = b.textContent; b.textContent = "…";
-        var step = (a !== "reject" && changed()) ? call("PUT", "", edits()) : Promise.resolve();
-        step.then(function () { return a === "save" ? null : call("POST", "/" + a); })
-          .then(function (r) { if (r && r.ok === false) throw new Error(r.error || "not sent"); openLead(l.id, true); loadLeads(); },
-                function (e) { msg.textContent = e.message; b.disabled = false; b.textContent = old; })
-          .catch(function (e) { msg.textContent = e.message; b.disabled = false; b.textContent = old; });
+    var sub = [l.name && l.facts.company ? l.name : null, l.facts.role, l.facts.niche].filter(Boolean).join(" · ");
+    var tone = l.tone ? " bw-chip--" + l.tone : "";
+    put("l-head", '<a class="back" href="#leads" aria-label="Back to the list">‹</a><div class="ttl"><h2>' + esc(l.facts.company || l.name || "Visitor #" + l.id) + '</h2><div class="sub">' + esc(sub || "Nothing known about this lead yet") + '</div></div><span class="bw-chip' + tone + '">' + esc(l.stage === "Manager" ? "Wants a manager" : l.stage) + "</span>" +
+      (staff() ? '<button type="button" class="bw-btn bw-btn--outline bw-btn--sm" data-act="hold">' + (l.paused ? "Return to agent" : "Pause agent") + "</button>" : "") +
+      '<button type="button" class="bw-btn bw-btn--ghost bw-btn--sm" data-act="info" aria-controls="info">Details</button>');
+    put("l-bars", bars(l));
+    put("info", info(l));
+    showInfo();
+    var ch = lastChannel(l), w = document.getElementById("l-write");
+    if (staff() && ch && !w.children.length) {
+      w.innerHTML = '<form class="write" id="human"><textarea class="field" name="text" required maxlength="4000" rows="2" aria-label="Your reply to the lead" placeholder="Write to the lead yourself…"></textarea><div class="row"><span class="muted" id="w-note"></span><button class="bw-btn bw-btn--solid bw-btn--sm" type="submit">Send</button></div></form>';
+      var ta = w.querySelector("textarea"); ta.value = state.drafts[l.id] || ""; grow(ta);
+    }
+    if (ch && document.getElementById("w-note")) document.getElementById("w-note").textContent = "Goes to " + CH[ch][0] + (l.paused ? "." : ". The agent goes silent for this lead after you send.");
+    // ленту рисуем последней: поле ответа меняет её высоту
+    var th = document.getElementById("thread"), stick = first || atEnd(th), had = th.dataset.last;
+    if (put("thread", thread(l))) {
+      if (stick) th.scrollTop = th.scrollHeight;
+      else if (had !== lastId(l)) document.getElementById("jump").hidden = false;
+      th.dataset.last = lastId(l);
+    }
+  }
+  function lastId(l) { return String(l.thread.length ? l.thread[l.thread.length - 1].id : 0); }
+  function atEnd(el) { return el.scrollHeight - el.scrollTop - el.clientHeight < 60; }
+  function grow(ta) { ta.style.height = "auto"; ta.style.height = Math.min(ta.scrollHeight + 2, 180) + "px"; }
+  function showInfo() {
+    var on = state.info === null ? wide() : state.info;
+    document.getElementById("info").hidden = !on; document.getElementById("inbox").classList.toggle("info-on", on);
+    var b = document.querySelector("[data-act=info]"); if (b) { b.setAttribute("aria-expanded", String(on)); }
+  }
+  function bars(l) {
+    if (!staff()) return l.paused ? '<div class="bar"><span><b>A manager is handling this conversation.</b></span></div>' : "";
+    var p = l.proposal, open = p && (p.status === "pending" || p.status === "failed");
+    return (l.paused ? '<div class="bar"><span><b>You lead this conversation.</b> The agent stays silent.</span></div>' : "") +
+      (l.facts.handoff && l.stage === "Manager" ? '<div class="bar"><span class="clamp" title="' + esc(reason(l)) + '"><b>Why you are needed:</b> ' + esc(reason(l)) + "</span></div>" : "") +
+      (open ? '<div class="bar"><span><b>' + (p.status === "failed" ? "The proposal was not sent." : "Proposal waits for you.") + "</b> " + esc(p.services.join(" + ")) + ", " + esc(money(p)) + '</span><button type="button" class="bw-btn bw-btn--solid bw-btn--sm" data-act="prop">Review</button></div>' : "") +
+      (l.duplicate_of ? '<div class="bar"><span>This may be the same person as <a href="#lead-' + l.duplicate_of + '">lead #' + l.duplicate_of + '</a>.</span><button type="button" class="bw-btn bw-btn--ghost bw-btn--sm" data-act="not-duplicate">Not the same</button><button type="button" class="bw-btn bw-btn--outline bw-btn--sm" data-act="merge">Merge</button></div>' : "");
+  }
+  function reason(l) {
+    var r = String(l.facts.handoff || "").replace(/^\w+:\s*/, "");
+    return /^ответ заблокирован фильтром/.test(r) ? "A safety check stopped the agent's answer, so a person should reply." : r;
+  }
+  function money(p) { return [p.monthly_eur ? "from " + eur(p.monthly_eur) + " a month" : "", p.once_eur ? eur(p.once_eur) + " one-off" : ""].filter(Boolean).join(" + "); }
+  function thread(l) {
+    var lastCh = null, day = null;
+    return l.thread.map(function (m) {
+      var out = "", d = new Date(m.at).toDateString();
+      if (d !== day) { day = d; out += '<div class="t-sys">' + (d === new Date().toDateString() ? "Today" : new Date(m.at).toLocaleDateString("en-GB", { weekday: "short", day: "numeric", month: "long" })) + "</div>"; }
+      if (lastCh && m.channel !== lastCh) out += '<div class="t-sys">' + chip(m.channel, true) + "Continued in " + CH[m.channel][0] + "</div>";
+      lastCh = m.channel;
+      var agent = m.direction === "out", human = m.route === "manager";
+      var flags = (m.route && m.route !== "agent" && !human ? '<span class="flag">' + esc(m.route.replace("template:", "template · ")) + "</span> " : "") +
+        (m.filters && m.filters.length && m.route === "agent" ? '<span class="flag">checks: ' + esc(m.filters.join(", ")) + "</span> " : "") +
+        (m.stage ? '<span class="flag">stage: ' + esc(m.stage) + "</span> " : "") +
+        (m.redacted && m.redacted.length ? '<span class="flag">removed: ' + esc(m.redacted.join(", ")) + "</span> " : "") +
+        (m.request_id ? '<span class="flag" title="Request id: every step of this answer in the trace">req ' + esc(m.request_id.slice(0, 8)) + "</span>" : "");
+      return out + '<div class="t-msg ' + (human ? "agent human" : agent ? "agent" : "lead") + '">' + chip(m.channel, true) + '<div class="bubble"><span class="by">' + (human ? "Manager" : agent ? "Agent" : esc(l.name || "Lead")) + " · " + hhmm(m.at) + "</span>" + esc(m.text).replace(/\*\*([^*\n]+)\*\*/g, "<b>$1</b>") + (flags ? '<br class="fl">' + flags : "") + "</div></div>";
+    }).join("") || '<div class="center">No messages yet.</div>';
+  }
+  function hhmm(iso) { var d = new Date(iso); return ("0" + d.getHours()).slice(-2) + ":" + ("0" + d.getMinutes()).slice(-2); }
+  // ---------------- правая панель: клиент, сделка, балл. Любое значение копируется одной кнопкой
+  function copyBtn(v, what) { return '<button type="button" class="ib" data-act="copy" data-v="' + esc(v) + '" data-what="' + esc(what) + '" aria-label="Copy ' + esc(what.toLowerCase()) + '" title="Copy">' + ico("i-copy") + "</button>"; }
+  function kv(name, html, v, what) { return '<div class="kv"><span>' + esc(name) + '</span><span class="v">' + html + "</span>" + (v ? copyBtn(v, what || name) : "<span></span>") + "</div>"; }
+  function siteUrl(w) { return /^https?:\/\//i.test(w) ? w : /^[\w-]+(\.[\w-]+)+(:\d+)?(\/\S*)?$/.test(w) ? "https://" + w : null; }
+  function openDeal(p) { return p && (p.status === "pending" || p.status === "failed"); }
+  function dealValue(l) { return l.proposal && l.proposal.status !== "rejected" ? money(l.proposal) : ""; }
+  function propState(p) { return p.status === "sent" ? "Sent " + when(p.decided_at) + ", approved in " + (p.decided_by === "telegram" ? "Telegram" : "the panel") : p.status === "rejected" ? "Rejected, not sent" : p.status === "failed" ? "Sending failed" : "Draft, waits for you"; }
+  function nextStep(l) {
+    var p = l.proposal, mail = l.channels.email;
+    if (l.stage === "Filtered") return "Nothing to do. This is not a client.";
+    if (l.meeting && !l.meeting.past) return "Prepare for the call on " + l.meeting.riga + ".";
+    if (l.stage === "Manager") return "Answer the lead yourself. The reason is above the conversation.";
+    if (openDeal(p)) return mail ? "Check the proposal and send it." : "Get a confirmed email, then send the proposal.";
+    if (p && p.status === "sent") return "Proposal sent. Agree on a call.";
+    if (l.stage === "Ready to book") return "The lead is ready for a call. Agree on a time.";
+    return l.paused ? "You lead this conversation. Write to the lead." : "The agent is still finding out what the lead needs.";
+  }
+  function brief(l) {  // текст для коллеги, письма или чужой CRM
+    var f = l.facts, p = l.proposal, lines = [f.company || l.name || "Visitor #" + l.id];
+    function add(k, v) { if (v) lines.push(k + ": " + v); }
+    add("Contact", [l.name, f.role].filter(Boolean).join(", "));
+    add("Email", l.channels.email ? l.channels.email.join(", ") : f.claimed_email ? f.claimed_email + " (not confirmed)" : "");
+    add("Website", f.website); add("Niche", f.niche); add("Market", f.market);
+    lines.push(""); add("Stage", l.stage === "Manager" ? "Wants a manager" : l.stage); add("Score", l.score + " of 100");
+    add("Budget", f.budget_eur_month && factVal("budget_eur_month", f.budget_eur_month)); add("Start", f.timeline_months && factVal("timeline_months", f.timeline_months));
+    if (p) add("Proposal", p.services.join(" + ") + ", " + money(p) + " (" + propState(p) + ")");
+    if (l.meeting) { add("Call", l.meeting.riga); add("Call link", l.meeting.url); }
+    add("Next step", nextStep(l)); lines.push("", location.origin + "/console#lead-" + l.id);
+    return lines.join("\n");
+  }
+  function info(l) {
+    var f = l.facts, p = l.proposal, c = l.crm || {}, me = staff(), m = l.meeting;
+    var url = f.website && siteUrl(f.website), mails = l.channels.email || [];
+    var text = function (k, name) { return f[k] ? kv(name, esc(factVal(k, f[k])), factVal(k, f[k])) : ""; };
+    var btn = function (act, label, kind) { return '<button type="button" class="bw-btn bw-btn--' + (kind || "outline") + ' bw-btn--sm" data-act="' + act + '">' + label + "</button>"; };
+    var client = (l.name ? kv("Name", esc(l.name), l.name) : "") + text("role", "Role") +
+      mails.map(function (e) { return kv("Email", esc(e) + "<small>✓ confirmed</small>", e); }).join("") +
+      (!mails.length && f.claimed_email ? kv("Email", esc(f.claimed_email) + '<small class="warn">not confirmed</small>', f.claimed_email) : "") +
+      (f.website ? kv("Website", url ? '<a href="' + esc(url) + '" target="_blank" rel="noopener noreferrer">' + esc(f.website) + " ↗</a>" : esc(f.website), f.website) : "") +
+      text("niche", "Niche") + text("market", "Market") + (f.is_b2b ? kv("B2B", esc(factVal("is_b2b", f.is_b2b))) : "") + (f.has_outbound_team ? kv("Sales team", esc(factVal("has_outbound_team", f.has_outbound_team))) : "");
+    var chans = ["web", "telegram", "email"].filter(function (x) { return l.channels[x]; }).map(function (x) { return CH[x][0]; }).join(", ");
+    var value = dealValue(l);
+    var hs = c.status === "ok" ? "Saved " + when(c.synced_at) + (c.deal_id ? "<small>deal " + esc(c.deal_id) + "</small>" : "") : c.status === "failed" ? '<span class="err">Not saved. ' + esc(c.error || "") + "</span>" : c.status === "pending" ? "Not sent yet" : "Not sent: " + esc(c.why || "not a qualified lead");
+    var deal = kv("Stage", esc(l.stage === "Manager" ? "Wants a manager" : l.stage)) + (value ? kv("Value", esc(value), value) : "") +
+      text("budget_eur_month", "Budget") + text("deal_size_eur", "Their deal") + (f.timeline_months ? kv("Start", esc(factVal("timeline_months", f.timeline_months))) : "") +
+      (p ? kv("Proposal", esc(p.services.join(" + ")) + "<small>" + esc(propState(p)) + "</small>", p.subject + "\n\n" + p.body, "Proposal text") : "") +
+      (m ? kv("Call", (m.past ? "Was " : "") + esc(m.riga) + (m.lead ? "<small>for the lead: " + esc(m.lead) + "</small>" : ""), m.url || m.riga, m.url ? "Call link" : "Call time") : "") +
+      (me ? kv("HubSpot", hs + (c.mode === "mock" ? "<small>demo mode</small>" : ""), c.deal_url || c.deal_id, c.deal_url ? "HubSpot link" : "HubSpot deal number") : "");
+    var acts = !me ? "" : (p ? btn("prop", openDeal(p) ? "Review proposal" : "Read proposal", openDeal(p) ? "solid" : "") : "") +
+      (!openDeal(p) && l.stage !== "Filtered" ? btn("prop-new", "New proposal", p || m ? "" : "solid") : "") +
+      (m && m.url && !m.past ? '<a class="bw-btn bw-btn--solid bw-btn--sm" href="' + esc(m.url) + '" target="_blank" rel="noopener noreferrer">Join call ↗</a>' : "") +
+      (c.status === "failed" || c.status === "pending" ? btn("crm", c.status === "failed" ? "Retry HubSpot" : "Send to HubSpot") : "") +
+      (c.deal_url ? '<a class="bw-btn bw-btn--outline bw-btn--sm" href="' + esc(c.deal_url) + '" target="_blank" rel="noopener noreferrer">Open in HubSpot ↗</a>' : "");
+    var why = l.why.map(function (w) { var x = w.match(/^([+-]\d+)\s*(.*)$/); return x ? "<li><b" + (x[1][0] === "-" ? ' class="neg"' : "") + ">" + esc(x[1]) + "</b>" + esc(x[2]) + "</li>" : "<li>" + esc(w) + "</li>"; }).join("");
+    return '<button type="button" class="x" data-act="info" aria-label="Close details">×</button>' +
+      "<section><h3>Client" + (me ? '<span class="lks"><button type="button" class="link" data-act="brief" title="Copy client and deal as text">Copy all</button><button type="button" class="link" data-act="edit">Edit</button></span>' : "") + '</h3><p class="who-l">' + esc(f.company || l.name || "Visitor #" + l.id) + "</p>" + (client || '<p class="muted">The agent has not learned anything yet.</p>') + kv("Talks in", esc(chans)) + kv("Since", esc(new Date(l.since).toLocaleDateString("en-GB", { day: "numeric", month: "long" }))) + "</section>" +
+      "<section><h3>Deal</h3>" + (me ? '<p class="next"><b>Next step</b>' + esc(nextStep(l)) + "</p>" : "") + (acts ? '<div class="btns">' + acts + "</div>" : "") + deal + "</section>" +
+      '<section><details id="score-d"' + (state.why ? " open" : "") + "><summary>Score " + l.score + ' of 100, ' + esc(l.label) + "</summary>" + (why ? "<ul>" + why + "</ul>" : '<p class="muted">Nothing to score yet.</p>') + "</details></section>" +
+      '<section><label class="chk"><input type="checkbox" data-act="tech"' + (state.tech ? " checked" : "") + "> Show how the agent decided</label></section>";
+  }
+  document.getElementById("info").addEventListener("toggle", function (e) { if (e.target.id === "score-d") state.why = e.target.open; }, true);
+  function copy(text) {
+    function old() {  // страница без https или браузер запретил новый способ
+      var ta = document.createElement("textarea"); ta.value = text; ta.style.cssText = "position:fixed;opacity:0"; document.body.appendChild(ta); ta.select();
+      var ok = document.execCommand("copy"); ta.remove(); if (!ok) throw new Error("copy");
+    }
+    return navigator.clipboard && window.isSecureContext ? navigator.clipboard.writeText(text).catch(old) : Promise.resolve().then(old);
+  }
+  function copied(text, what, b) {
+    return copy(text).then(function () {
+      toast(what + " copied");
+      if (b && b.classList.contains("ib")) { b.innerHTML = ico("i-check"); b.classList.add("ok"); setTimeout(function () { b.innerHTML = ico("i-copy"); b.classList.remove("ok"); }, 1500); }
+    }, function () { toast("The browser did not allow copying. Select the text and copy it by hand.", true); });
+  }
+  // общее окно с полями: ошибка остаётся в окне, введённое не теряется
+  function openForm(title, html, yes, save) {
+    var d = document.getElementById("form");
+    d.innerHTML = '<h2 id="form-h">' + esc(title) + "</h2><form novalidate>" + html + '<p class="err" role="alert"></p><div class="end"><button type="button" class="bw-btn bw-btn--ghost bw-btn--sm" value="no">Cancel</button><button type="submit" class="bw-btn bw-btn--solid bw-btn--sm">' + esc(yes) + "</button></div></form>";
+    var fm = d.querySelector("form"), msg = d.querySelector(".err"), b = d.querySelector("[type=submit]");
+    d.querySelector("[value=no]").onclick = function () { d.close(); };
+    fm.onsubmit = function (e) {
+      e.preventDefault(); if (b.disabled) return; msg.textContent = ""; b.disabled = true;
+      Promise.resolve().then(function () { return save(fm); }).then(function () { d.close(); }, function (x) { msg.textContent = x.message; b.disabled = false; });
+    };
+    d.showModal();
+  }
+  function editLead(l) {
+    var yn = ["is_b2b", "has_outbound_team"], num = ["budget_eur_month", "deal_size_eur", "timeline_months"];
+    var F = [["name", "Name"], ["role", "Role"], ["company", "Company"], ["website", "Website"], ["niche", "Niche", 1], ["market", "Market", 1], ["budget_eur_month", "Budget, € a month"], ["deal_size_eur", "Their average deal, €"], ["timeline_months", "Start, in months"], ["is_b2b", "B2B"], ["has_outbound_team", "Has a sales team"]];
+    var old = {}; F.forEach(function (x) { old[x[0]] = String((x[0] === "name" ? l.name : l.facts[x[0]]) || ""); });
+    openForm("Edit client", '<div class="fgrid">' + F.map(function (x) {
+      var k = x[0], v = old[k];
+      return "<label" + (x[2] ? ' class="wide"' : "") + ">" + esc(x[1]) + (yn.indexOf(k) >= 0
+        ? '<select class="field" name="' + k + '">' + [["", "Not known"], ["true", "Yes"], ["false", "No"]].map(function (o) { return '<option value="' + o[0] + '"' + (o[0] === v ? " selected" : "") + ">" + o[1] + "</option>"; }).join("") + "</select>"
+        : '<input class="field" name="' + k + '" value="' + esc(v) + '" maxlength="500"' + (num.indexOf(k) >= 0 ? ' inputmode="decimal"' : "") + ">") + "</label>";
+    }).join("") + '</div><p class="muted" style="margin-top:12px">The score is counted again. The agent will not change the fields you edit.</p>', "Save", function (fm) {
+      var out = {}; F.forEach(function (x) { var v = fm.elements[x[0]].value.trim(); if (v !== old[x[0]]) out[x[0]] = v; });
+      if (!Object.keys(out).length) return;
+      return api("PUT", "/leads/" + l.id + "/facts", { facts: out }).then(done(l, "Client details saved."));
+    });
+  }
+  function newProposal(l) {
+    return get(API + "/services").then(function (list) {
+      openForm("New proposal for " + (l.facts.company || l.name || "visitor #" + l.id), '<div class="fcol"><div class="svc" role="group" aria-label="Services, one or two">' + list.map(function (x) {
+        return '<label><input type="checkbox" name="s" value="' + esc(x.key) + '">' + esc(x.name) + "<span>from " + eur(x.price_eur) + (x.unit === "month" ? " a month" : "") + "</span></label>"; }).join("") +
+        '</div><label class="f">Goal in the client\'s words (optional)<input class="field" name="goal" maxlength="400"></label></div><p class="muted" style="margin-top:12px">This makes a draft. Nothing goes to the lead until you send it.</p>', "Make a draft", function (fm) {
+        var s = [].filter.call(fm.querySelectorAll("[name=s]"), function (x) { return x.checked; }).map(function (x) { return x.value; });
+        if (!s.length || s.length > 2) throw new Error("Choose one or two services.");
+        return api("POST", "/leads/" + l.id + "/proposal", { services: s, goal: fm.elements.goal.value.trim() }).then(done(l)).then(function () { if (state.detail && state.detail.id === l.id && openDeal(state.detail.proposal)) openProp(state.detail); });
       });
     });
+  }
+
+  // действия в разговоре и карточке: один обработчик на всё
+  function done(l, text) { return function () { if (text) toast(text); loadLeads(); return loadLead(l.id); }; }
+  var ACT = {
+    info: function () { state.info = document.getElementById("info").hidden; showInfo(); },
+    jump: function () { var th = document.getElementById("thread"); th.scrollTop = th.scrollHeight; document.getElementById("jump").hidden = true; },
+    tech: function (l, b) { state.tech = b.checked; document.getElementById("thread").classList.toggle("tech", state.tech); },
+    hold: function (l, b) { b.disabled = true; return api("PUT", "/leads/" + l.id + "/pause", { paused: !l.paused }).then(done(l, l.paused ? "The agent answers this lead again." : "The agent is silent for this lead.")); },
+    crm: function (l, b) { b.disabled = true; b.textContent = "Sending…"; return api("POST", "/leads/" + l.id + "/crm-sync").then(done(l)); },
+    prop: function (l) { openProp(l); },
+    "prop-new": function (l) { return newProposal(l); },
+    edit: function (l) { editLead(l); },
+    copy: function (l, b) { return copied(b.dataset.v, b.dataset.what, b); },
+    brief: function (l) { return copied(brief(l), "Client and deal"); },
+    "not-duplicate": function (l, b) { b.disabled = true; return api("POST", "/leads/" + l.id + "/not-duplicate").then(done(l, "Kept as two separate leads.")); },
+    merge: function (l) {
+      return ask("Merge into lead #" + l.duplicate_of + "?", "The person in the web chat will see the whole shared conversation, so merge only if you are sure it is the same person.\n\nThis cannot be undone.", "Merge", true)
+        .then(function (y) { if (y) return api("POST", "/leads/" + l.id + "/merge").then(function (d) { toast("Merged into lead #" + d.id + "."); loadLeads(); location.hash = "#lead-" + d.id; }); });
+    }
+  };
+  document.getElementById("inbox").addEventListener("click", function (e) {
+    var b = e.target.closest("[data-act]"); if (!b || !state.detail) return;
+    var r = ACT[b.dataset.act](state.detail, b); if (r && r.catch) r.catch(function (x) { b.disabled = false; oops(x); });
+  });
+  var conv = document.getElementById("conv");
+  conv.addEventListener("input", function (e) { if (e.target.name === "text") { state.drafts[state.lead] = e.target.value; grow(e.target); } });
+  conv.addEventListener("keydown", function (e) { if (e.target.name === "text" && e.key === "Enter" && (e.metaKey || e.ctrlKey)) { e.preventDefault(); e.target.form.requestSubmit(); } });
+  conv.addEventListener("submit", function (e) {
+    e.preventDefault(); var f = e.target, b = f.querySelector("button"), id = state.lead; if (b.disabled) return;
+    b.disabled = true; b.textContent = "Sending…";
+    api("POST", "/leads/" + id + "/reply", { text: f.text.value }).then(function () { delete state.drafts[id]; f.text.value = ""; grow(f.text); ACT.jump(); loadLeads(); return loadLead(id); }).then(function () { ACT.jump(); }, oops)
+      .then(function () { b.disabled = false; b.textContent = "Send"; });
+  });
+  document.addEventListener("keydown", function (e) { if (e.key === "Escape" && !wide() && state.info && !document.querySelector("dialog[open]")) ACT.info(); });
+  window.addEventListener("resize", function () { if (state.detail) showInfo(); });
+
+  // ---------------- предложение: черновик агента, менеджер правит и отправляет (docs/proposals.md)
+  function openProp(l) {
+    var p = l.proposal, d = document.getElementById("prop"), open = p.status === "pending" || p.status === "failed";
+    d.innerHTML = '<h2 id="prop-h">Proposal for ' + esc(l.facts.company || l.name || "visitor #" + l.id) + "</h2><p>" + esc(p.services.join(" + ")) + ", " + esc(money(p)) + '</p><div class="chips">' +
+      (p.flags.indexOf("budget_below_price") >= 0 ? '<span class="bw-chip bw-chip--warn">Budget below price</span>' : "") + (!p.has_email ? '<span class="bw-chip bw-chip--danger">No confirmed email yet</span>' : "") + (p.edited ? '<span class="bw-chip">Edited</span>' : "") + "</div>" +
+      '<label class="muted" for="prop-subj">Subject</label><input id="prop-subj" class="prop-in" maxlength="300"' + (open ? "" : " readonly") + '><label class="muted" for="prop-body">Email text' + (open ? ". Prices only from the price list" : "") + '</label><textarea id="prop-body" class="prop-in" maxlength="8000"' + (open ? "" : " readonly") + '></textarea><p class="err" id="prop-msg" role="alert">' + esc(open && p.error || "") + "</p>" +
+      (open && !p.has_email ? '<p class="muted">You can send it once the lead confirms an email. The agent asks for it in the chat.</p>' : "") +
+      '<div class="end">' + (open ? '<button type="button" class="bw-btn bw-btn--ghost bw-btn--sm left" value="reject">Reject</button><button type="button" class="bw-btn bw-btn--outline bw-btn--sm" value="save">Save edits</button><button type="button" class="bw-btn bw-btn--solid bw-btn--sm" value="send"' + (p.can_send ? "" : " disabled") + ">" + (p.status === "failed" ? "Try sending again" : "Send to lead") + "</button>" : '<button type="button" class="bw-btn bw-btn--outline bw-btn--sm" value="close">Close</button>') + "</div>";
+    var s = d.querySelector("#prop-subj"), t = d.querySelector("#prop-body"), msg = d.querySelector("#prop-msg"); s.value = p.subject; t.value = p.body;
+    var base = [s.value, t.value];
+    function changed() { return s.value !== base[0] || t.value !== base[1]; }
+    function close() { if (!changed()) return d.close(); ask("Close without saving?", "Your edits to the proposal will be lost.", "Close", true).then(function (y) { if (y) d.close(); }); }
+    d.oncancel = function (e) { e.preventDefault(); close(); };
+    d.onclick = function (e) {
+      var a = e.target.value, b = e.target; if (e.target === d || a === "close") return close();
+      if (b.tagName !== "BUTTON") return;
+      (a === "send" ? ask("Send this proposal now?", "It goes to " + l.channels.email[0] + ". A sent email cannot be taken back.", "Send") : a === "reject" ? ask("Reject this proposal?", "Nothing will be sent to the lead.", "Reject", true) : Promise.resolve(true)).then(function (y) {
+        if (!y) return;
+        msg.textContent = ""; b.disabled = true;
+        return (a !== "reject" && changed() ? api("PUT", "/proposals/" + p.id, { subject: s.value, body: t.value }).then(function () { base = [s.value, t.value]; }) : Promise.resolve())
+          .then(function () { return a === "save" ? null : api("POST", "/proposals/" + p.id + "/" + a); })
+          .then(function (r) { if (r && r.ok === false) throw new Error(r.error || "The email was not sent."); base = [s.value, t.value]; d.close(); done(l, a === "send" ? "Proposal sent." : a === "save" ? "Edits saved." : "Proposal rejected.")(); })
+          .catch(function (x) { msg.textContent = x.message; b.disabled = false; });
+      });
+    };
+    d.showModal();
   }
 
   // ---------------- mailbox
   var STATUS = { ok: ["Processed", "ok"], failed: ["Not sent", "danger"], "skipped:not_authenticated": ["Rejected: sender check failed", "danger"],
     "skipped:auto_reply": ["Auto-reply: no answer", "warn"], "skipped:mailing_list": ["Mailing list: no answer", "warn"], "skipped:robot_sender": ["Robot sender: no answer", "warn"], "skipped:own_address": ["Own address", "warn"] };
-  function loadMail(selectId) {
+  function loadMail(quiet) {
     return get(API + "/mail").then(function (d) {
       state.mails = d.mails;
       document.getElementById("mbox-addr").textContent = d.address;
       document.getElementById("mbox-mode").textContent = d.mode === "gmail" ? "· real Gmail" : "· demo mode, nothing leaves the server";
       document.getElementById("mail-count").textContent = d.mails.length + " emails";
       renderMail();
-      var pick = selectId || state.mail || (d.mails[0] && d.mails[0].message_id);
+      if (quiet === true && document.getElementById("reader").children.length) return;
+      var pick = state.mail || (d.mails[0] && d.mails[0].message_id);
       if (pick) openMail(pick); else document.getElementById("reader").innerHTML = '<div class="center">No emails yet. Ask for prices by email in the widget, or write as a new lead.</div>';
     }).catch(function (e) { document.getElementById("mail-body").innerHTML = '<div class="center" role="alert"><span class="err">Could not load the mailbox (' + esc(e.message) + ")</span></div>"; });
   }
@@ -565,15 +947,13 @@
     var to = m.direction === "in" ? document.getElementById("mbox-addr").textContent : m.address;
     var canReply = m.direction === "out" && m.status === "ok";
     document.getElementById("reader").innerHTML = '<div class="email"><dl><dt>From</dt><dd>' + esc(from) + "</dd><dt>To</dt><dd>" + esc(to) + "</dd><dt>Subject</dt><dd>" + esc(m.subject || "(no subject)") + "</dd><dt>Time</dt><dd>" + when(m.at) +
-      (m.lead_id ? ' · <a href="#leads" data-lead="' + m.lead_id + '">lead #' + m.lead_id + (m.lead_name ? " " + esc(m.lead_name) : "") + "</a>" : "") + '</dd><dt>Status</dt><dd><span class="bw-chip bw-chip--' + st[1] + '">' + esc(st[0]) + "</span></dd></dl>" +
+      (m.lead_id ? ' · <a href="#lead-' + m.lead_id + '">lead #' + m.lead_id + (m.lead_name ? " " + esc(m.lead_name) : "") + "</a>" : "") + '</dd><dt>Status</dt><dd><span class="bw-chip bw-chip--' + st[1] + '">' + esc(st[0]) + "</span></dd></dl>" +
       '<div class="body">' + esc(m.body || "") + "</div></div>" +
       (canReply ? '<form class="compose" id="reply-form"><h3>Reply as the lead</h3><p class="note">This lands in the agent\'s inbox exactly like a real reply from ' + esc(m.address) + ' and the agent answers by email.</p>' +
         '<label>From<input type="email" name="sender" value="' + esc(m.address) + '" required></label>' +
         '<label>Message<textarea name="body" required placeholder="e.g. Thanks! Our budget is about 2 000 € a month. Can we talk on Tuesday?"></textarea></label>' +
         '<div class="row"><label class="chk"><input type="checkbox" name="auth" checked> Sender passes SPF/DKIM (untick to see a forged email rejected)</label></div>' +
         '<div class="row"><button class="bw-btn bw-btn--solid bw-btn--sm" type="submit">Send reply</button><span class="result" role="status"></span></div></form>' : "");
-    var a = document.querySelector("#reader [data-lead]");
-    if (a) a.addEventListener("click", function (e) { e.preventDefault(); state.lead = +a.dataset.lead; history.replaceState(null, "", "#leads"); show("leads"); });
     var f = document.getElementById("reply-form");
     if (f) f.addEventListener("submit", function (e) { e.preventDefault(); send(f, { sender: f.sender.value, body: f.body.value, in_reply_to: m.message_id, authenticated: f.auth.checked }); });
   }
@@ -607,8 +987,145 @@
     f.addEventListener("submit", function (e) { e.preventDefault(); send(f, { sender: f.sender.value, subject: f.subject.value || null, body: f.body.value, authenticated: f.auth.checked }); });
   });
 
-  show(["#mail", "#calendar", "#crm"].indexOf(location.hash) >= 0 ? location.hash.slice(1) : "leads");
-  setInterval(function () { if (!document.hidden && !document.getElementById("view-leads").hidden) loadLeads(); }, 15000);
+  // ---------------- роли: гость видит только свой разговор (docs/panel_roles.md)
+  var ROLE_NAME = { guest: "Guest", manager: "Manager", admin: "Admin" };
+  function staff() { return state.role !== "guest"; }
+  function loadMe() {
+    return get(API + "/me").then(function (d) {
+      state.role = d.role; state.open = d.open; state.paused = d.paused;
+      document.getElementById("who-name").textContent = ROLE_NAME[d.role];
+      document.getElementById("who-ava").textContent = ROLE_NAME[d.role][0];
+      document.getElementById("who-btn").textContent = d.open ? "Switch role" : d.role === "guest" ? "Sign in" : "Sign out";
+      document.querySelectorAll("[data-staff]").forEach(function (el) { el.hidden = d.role === "guest"; });
+      document.getElementById("guest-note").hidden = d.role !== "guest";
+      document.getElementById("agent-btn").hidden = d.role !== "admin" || d.paused;
+      document.getElementById("guest-login").textContent = d.open ? "Switch role" : "Sign in";
+      var b = document.getElementById("pause-bar"), on = d.paused;
+      b.hidden = !on; b.className = "banner" + (on ? " banner--stop" : "");
+      b.innerHTML = "<span><b>" + (on ? "The agent is stopped for everyone." : "The agent is answering.") + "</b> " +
+        (on ? "Leads get a note that a manager will contact them." + (d.paused_by_server ? " It was stopped in the server settings." : "") : "Emergency stop is available to admins only.") + "</span>" +
+        (d.role === "admin" && !d.paused_by_server ? '<button type="button" class="bw-btn bw-btn--sm ' + (on ? "bw-btn--solid" : "bw-btn--outline") + '">' + (on ? "Start the agent" : "Stop the agent") + "</button>" : "");
+      var pb = b.querySelector("button");
+      if (pb) pb.addEventListener("click", function () { pauseAll(false); });
+    });
+  }
+  function pauseAll(on) { return api("PUT", "/pause", { paused: on }).then(function () { toast(on ? "The agent is stopped for everyone." : "The agent is answering again."); return loadMe(); }).catch(oops); }
+  document.getElementById("agent-btn").addEventListener("click", function () {
+    ask("Stop the agent?", "It will not answer any lead until you start it again. Leads get a note that a manager will contact them.", "Stop the agent", true).then(function (y) { if (y) pauseAll(true); });
+  });
+  function api(method, path, body) {
+    return fetch(API + path, { method: method, credentials: "same-origin", headers: { "Content-Type": "application/json" }, body: body ? JSON.stringify(body) : undefined })
+      .then(function (r) { return r.json().then(function (d) { if (!r.ok) throw new Error(typeof d.detail === "string" ? d.detail : d.detail && d.detail[0] ? d.detail[0].msg : r.status); return d; }); });
+  }
+  var dlg = document.getElementById("login");
+  function askLogin() {
+    document.getElementById("login-h").textContent = state.open ? "View the panel as" : "Sign in to the panel";
+    document.getElementById("login-note").textContent = state.open ? "No passwords are set on this computer, so you can switch freely." : "Managers and admins use the same form: the password decides the role.";
+    document.getElementById("login-pw").hidden = document.getElementById("login-row").hidden = state.open;
+    document.getElementById("login-pw").style.display = state.open ? "none" : "";
+    document.getElementById("login-row").style.display = state.open ? "none" : "";
+    document.getElementById("login-open").hidden = !state.open;
+    document.getElementById("login-msg").textContent = "";
+    dlg.showModal();
+  }
+  function signIn(body) {
+    api("POST", "/login", body).then(function () { location.reload(); }, function (e) { document.getElementById("login-msg").textContent = e.message; });
+  }
+  document.getElementById("who-btn").addEventListener("click", function () {
+    if (!state.open && staff()) api("POST", "/logout").then(function () { location.hash = ""; location.reload(); }); else askLogin();
+  });
+  document.getElementById("login-form").addEventListener("submit", function (e) { e.preventDefault(); signIn({ password: this.password.value }); });
+  dlg.addEventListener("click", function (e) { if (e.target === dlg || e.target.hasAttribute("data-close")) dlg.close(); if (e.target.dataset.role) signIn({ role: e.target.dataset.role }); });
+  document.getElementById("guest-login").addEventListener("click", askLogin);
+
+  // ---------------- база знаний
+  function kbMsg(t, bad) { var m = document.getElementById("kb-msg"); m.textContent = t; m.className = "result" + (bad ? " err" : ""); }
+  function loadKb() {
+    return get(API + "/kb").then(function (d) {
+      document.getElementById("kb-site").textContent = "Website: " + d.site.pages + " pages" + (d.site.at ? ", read " + when(d.site.at) : "");
+      var box = document.getElementById("kb-body");
+      if (!d.documents.length) { box.innerHTML = '<div class="center"><div><strong>No documents yet</strong><p>The agent answers from the agency website. Add a file or a link to teach it more.</p></div></div>'; return; }
+      box.innerHTML = '<ul class="kbl">' + d.documents.map(function (k) {
+        var link = /^https?:/.test(k.source);
+        return '<li data-id="' + k.id + '"><div class="t"><strong>' + esc(k.title) + '</strong><span class="bw-chip">' + esc(link ? "link" : k.format.toUpperCase()) + "</span>" +
+          (k.has_prices ? '<span class="bw-chip bw-chip--' + (k.verified ? 'ok">Prices confirmed' : 'warn">Prices hidden from the agent') + "</span>" : "") + "</div>" +
+          '<div class="muted">' + (link ? '<a href="' + esc(k.source) + '" target="_blank" rel="noopener noreferrer">' + esc(k.source) + "</a>" : esc(k.source)) + " · " + when(k.created_at) + " · " + k.chunks + (k.chunks === 1 ? " part" : " parts") +
+          (k.dropped_lines ? " · " + k.dropped_lines + " suspicious line" + (k.dropped_lines > 1 ? "s" : "") + " removed" : "") + "</div>" +
+          '<div class="acts">' + (k.has_prices ? '<label class="chk"><input type="checkbox" data-ver' + (k.verified ? " checked" : "") + "> I checked the prices, the agent may use them</label>" : "") +
+          '<button type="button" class="bw-btn bw-btn--ghost bw-btn--sm" data-show aria-expanded="false">Show text</button><button type="button" class="bw-btn bw-btn--ghost bw-btn--sm" data-del>Delete</button></div><div data-text></div></li>';
+      }).join("") + "</ul>";
+      box.querySelectorAll("li").forEach(function (li) {
+        var id = li.dataset.id, v = li.querySelector("[data-ver]"), s = li.querySelector("[data-show]"), t = li.querySelector("[data-text]");
+        if (v) v.addEventListener("change", function () { api("PUT", "/kb/" + id + "/verified", { verified: v.checked }).then(loadKb, function (e) { v.checked = !v.checked; kbMsg(e.message, true); }); });
+        s.addEventListener("click", function () {
+          if (t.innerHTML) { t.innerHTML = ""; s.textContent = "Show text"; s.setAttribute("aria-expanded", "false"); return; }
+          get(API + "/kb/" + id + "/chunks").then(function (r) { t.innerHTML = r.chunks.map(function (x) { return "<pre>" + esc(x) + "</pre>"; }).join(""); s.textContent = "Hide text"; s.setAttribute("aria-expanded", "true"); });
+        });
+        li.querySelector("[data-del]").addEventListener("click", function () {
+          ask("Delete this document?", "“" + li.querySelector("strong").textContent + "”\nThe agent will stop using it. This cannot be undone.", "Delete", true).then(function (y) { if (y) api("DELETE", "/kb/" + id).then(function () { kbMsg("✓ Deleted."); return loadKb(); }, function (e) { kbMsg(e.message, true); }); });
+        });
+      });
+    }).catch(function (e) { document.getElementById("kb-body").innerHTML = '<div class="center" role="alert"><span class="err">Could not load the documents (' + esc(e.message) + ")</span></div>"; });
+  }
+  function kbAdded(p) {
+    kbMsg("Reading the document…");
+    return p.then(function (d) {
+      kbMsg("✓ " + (d.replaced ? "New version saved: " : "Added: ") + d.title + ". The agent can use it now." + (d.has_prices ? " Prices stay hidden until you confirm them." : "") +
+        (d.dropped_lines ? " Removed " + d.dropped_lines + " line(s) that looked like commands to the agent." : ""));
+      return loadKb().then(function () { return true; });
+    }, function (e) { kbMsg("✕ " + e.message, true); });
+  }
+  function kbUpload(file) {
+    if (!file) return;
+    if (file.size > 1e7) { kbMsg("✕ The file is larger than 10 MB.", true); return; }
+    kbAdded(fetch(API + "/kb/file?name=" + encodeURIComponent(file.name), { method: "POST", credentials: "same-origin", body: file })
+      .then(function (r) { return r.json().then(function (d) { if (!r.ok) throw new Error(d.detail || r.status); return d; }); }));
+  }
+  var kbf = document.getElementById("kb-file"), drop = document.getElementById("kb-drop");
+  kbf.addEventListener("change", function () { kbUpload(kbf.files[0]); kbf.value = ""; });
+  ["dragover", "dragleave", "drop"].forEach(function (n) { drop.addEventListener(n, function (e) { e.preventDefault(); drop.classList.toggle("over", n === "dragover"); if (n === "drop") kbUpload(e.dataTransfer.files[0]); }); });
+  document.getElementById("kb-url").addEventListener("submit", function (e) { e.preventDefault(); var f = this, b = f.querySelector("button"); b.disabled = true; kbAdded(api("POST", "/kb/url", { url: f.url.value })).then(function (ok) { b.disabled = false; if (ok) f.reset(); }); });
+  document.getElementById("kb-try").addEventListener("submit", function (e) {
+    e.preventDefault(); var out = document.getElementById("kb-hits"); out.innerHTML = '<p class="muted">Searching…</p>';
+    get(API + "/kb/search?q=" + encodeURIComponent(this.q.value)).then(function (d) {
+      out.innerHTML = d.hits.length ? d.hits.slice(0, 3).map(function (h) { return '<div class="hit"><b>' + esc(h.title) + '</b> <span class="muted">match ' + Math.round(h.score * 100) + "%</span>\n" + esc(h.text.slice(0, 500)) + (h.text.length > 500 ? "…" : "") + "</div>"; }).join("") :
+        '<p class="muted">Nothing found. The agent will not guess: it will offer a manager.</p>';
+    }, function (e) { out.innerHTML = '<p class="err">' + esc(e.message) + "</p>"; });
+  });
+
+  // ---------------- живые обновления (docs/live.md): сокет говорит «что изменилось», данные берём обычным запросом
+  var live = { up: false, wait: 1000 }, calT = 0;
+  function setLive(up) { live.up = up; var el = document.getElementById("live"); el.className = "live" + (up ? " on" : ""); el.lastChild.textContent = up ? "Live" : "Reconnecting…"; }
+  function refresh(what) {
+    loadLeads();
+    if (state.lead && (!what || what.leads.indexOf(state.lead) >= 0)) loadLead(state.lead);
+    var about = what ? what.about : ["mail", "kb", "state"];
+    if (about.indexOf("state") >= 0) loadMe();
+    if (state.view === "mail" && about.indexOf("mail") >= 0) loadMail(true);
+    if (state.view === "kb" && about.indexOf("kb") >= 0) loadKb();
+    if (state.view === "crm") loadCrm();
+    if (state.view === "calendar" && Date.now() - calT > 20000) { calT = Date.now(); loadCal(); }  // календарь внешний: не чаще
+  }
+  function connect() {
+    var ws = new WebSocket(location.origin.replace(/^http/, "ws") + API + "/live");
+    ws.onopen = function () { live.wait = 1000; var sid = null; try { sid = localStorage.getItem("bw_sid"); } catch (e) {} ws.send(JSON.stringify({ sid: sid })); };
+    ws.onmessage = function (m) {
+      var d = JSON.parse(m.data), all = d.about.indexOf("ready") >= 0 || d.about.indexOf("resync") >= 0;
+      setLive(true);
+      if (d.about.indexOf("auth") >= 0) { location.reload(); return; }
+      refresh(all ? null : d);
+    };
+    ws.onclose = function () { setLive(false); setTimeout(connect, live.wait); live.wait = Math.min(live.wait * 2, 30000); };
+  }
+  setInterval(function () { if (!live.up && !document.hidden) refresh(); }, 15000);   // нет сокета: опрос, как раньше
+  setInterval(function () { if (!document.hidden) loadLeads(); }, 60000);             // страховка
+  document.addEventListener("visibilitychange", function () { if (!document.hidden) seenNow(); });
+  window.addEventListener("beforeunload", function (e) { if (Object.keys(state.drafts).some(function (k) { return state.drafts[k].trim(); })) e.preventDefault(); });
+
+  loadMe().then(function () {
+    window.addEventListener("hashchange", route);
+    route(); connect();
+  }).catch(function () { document.getElementById("leads-body").innerHTML = '<div class="center" role="alert"><div><span class="err">The panel is not reachable</span><p>Check the connection and reload the page.</p></div></div>'; });
 })();
 </script>
 </body>

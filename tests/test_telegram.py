@@ -60,14 +60,14 @@ def link(client):
 
 
 def test_handoff_link_needs_existing_conversation():
-    with TestClient(app) as c:
+    with TestClient(app, headers={"X-BW-Panel": "1"}) as c:
         assert c.post("/api/handoff/telegram", json={"session_id": "nobody-here-0000000001"}).status_code == 404
         assert c.post("/api/handoff/telegram", json={"session_id": "bad id"}).status_code == 422
 
 
 def test_start_with_token_continues_the_same_conversation_and_agent_remembers():
     lead_id = web_lead_with_facts()
-    with TestClient(app) as c:
+    with TestClient(app, headers={"X-BW-Panel": "1"}) as c:
         token = link(c)
     bot = FakeBot()
     fake = FakeOpenAI([message("Продолжим здесь. Вы говорили про насосы и выход на Германию с бюджетом "

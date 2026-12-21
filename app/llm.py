@@ -12,6 +12,7 @@ from datetime import UTC, datetime
 import openai
 from sqlalchemy import func, select
 
+from app import control
 from app.db import session
 from app.models import UsageLedger
 from app.settings import get_pricing, get_settings
@@ -74,7 +75,7 @@ class LLM:
         return self._client
 
     def check_budget(self) -> None:
-        if self.st.agent_paused:
+        if control.paused():
             raise BudgetExceeded("agent paused by admin")
         if spent_today() >= self.st.llm_daily_spend_limit_usd:
             raise BudgetExceeded(f"daily limit {self.st.llm_daily_spend_limit_usd} USD reached")

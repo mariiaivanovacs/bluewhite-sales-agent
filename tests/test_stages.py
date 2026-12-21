@@ -226,7 +226,7 @@ def test_api_returns_request_id_header():
     orig = ag.LLM
     ag.LLM = lambda: LLM(fake)
     try:
-        res = TestClient(app).post("/api/chat", json={"session_id": "sess-api-reqid-00000001", "text": "Цены?"})
+        res = TestClient(app, headers={"X-BW-Panel": "1"}).post("/api/chat", json={"session_id": "sess-api-reqid-00000001", "text": "Цены?"})
     finally:
         ag.LLM = orig
     assert res.headers["x-request-id"] == res.json()["request_id"]

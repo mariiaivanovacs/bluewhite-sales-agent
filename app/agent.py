@@ -77,6 +77,7 @@ class Reply:
     score: int | None = None
     stage: str | None = None
     request_id: str | None = None
+    message_ids: list[int] = field(default_factory=list)  # виджет не показывает эти сообщения второй раз
     slots: list[dict] = field(default_factory=list)   # кнопки времени под ответом (виджет)
     meeting: dict | None = None                        # карточка назначенной встречи (виджет)
 
@@ -137,11 +138,14 @@ def _item(o) -> dict:
 
 
 def _save_reply(lead_id: int, channel: str, r: Reply) -> None:
+    if not r.text:  # разговор ведёт человек: агент молчит
+        return
     with session() as db:
-        identity.add_message(db, lead_id, channel, "out", r.text,
+        m = identity.add_message(db, lead_id, channel, "out", r.text,
                              meta={"route": r.route, "filters": r.filters, "sources": r.sources,
                                    "handoff": r.handoff, "score": r.score, "stage": r.stage,
                                    "request_id": r.request_id, "slots": r.slots, "meeting": r.meeting})
+        r.message_ids.append(m.id)
 
 
 # ---------------------------------------------------------------- инструменты через MCP
@@ -243,7 +247,7 @@ class McpTools:
         if name == "kb_search":
             for ch in out.get("chunks", []):
                 self.kb_texts.append(ch["text"])
-                if ch["url"] not in self.sources:
+                if ch.get("url") and ch["url"] not in self.sources:
                     self.sources.append(ch["url"])
         elif name in ("lead_score", "lead_upsert_facts") and out.get("score") is not None:
             self.score = out["score"]
@@ -279,11 +283,12 @@ def handle(channel: str, external_id: str, text: str, ip: str | None = None, llm
 def _handle(channel: str, external_id: str, text: str, ip: str | None, llm: LLM | None) -> Reply:
     text, problem = guards.clean_input(text)
     text, sensitive = guards.redact_sensitive(text)  # до сохранения и до модели
-    lang = guards.detect_lang(text) if text else "ru"
     with session() as db:
         lead = identity.resolve_lead(db, channel, external_id)
         lead_id = lead.id
         first = not identity.thread(db, lead_id, last=1)
+        earlier = [m.text for m in identity.thread(db, lead_id, last=10) if m.direction == "in"]
+    lang = guards.lang_of(earlier + [text]) if text else guards.lang_of(earlier)
 
     if problem == "empty":
         return Reply(guards.template("empty", lang), lead_id, lang, "template:empty", ["empty"])
@@ -301,13 +306,17 @@ def _handle(channel: str, external_id: str, text: str, ip: str | None, llm: LLM 
             with span("guard", "sensitive_input", lead_id=lead_id, channel=channel, kinds=sensitive) as g:
                 g.status = "blocked"
 
-        r = _code_turn(lead_id, text, lang) or _decide(lead_id, channel, text, lang, ip, llm or LLM())
+        r = _code_turn(lead_id, text, lang) or _on_hold(lead_id, text, lang, ip)
+        if r is None:
+            r = _decide(lead_id, channel, text, lang, ip, llm or LLM())
+            if _held_since(lead_id):  # паузу нажали, пока агент думал: его ответ уже не нужен
+                r = _on_hold(lead_id, text, lang, None)
         r.request_id = request_id.get()
         if sensitive:
-            r.text = guards.template("sensitive", r.lang) + "\n\n" + r.text
+            r.text = (guards.template("sensitive", r.lang) + "\n\n" + r.text).strip()
             r.filters.append("sensitive:" + ",".join(sensitive))
         if problem == "too_long":
-            r.text = guards.template("too_long", r.lang) + "\n\n" + r.text
+            r.text = (guards.template("too_long", r.lang) + "\n\n" + r.text).strip()
             r.filters.append("too_long")
         _save_reply(lead_id, channel, r)
         s.data.update(route=r.route, filters=r.filters, lang=r.lang, handoff=r.handoff, score=r.score,
@@ -317,6 +326,30 @@ def _handle(channel: str, external_id: str, text: str, ip: str | None, llm: LLM 
     except Exception:
         log.exception("crm hook failed for lead %s", lead_id)
     return r
+
+
+def _held_since(lead_id: int) -> datetime | None:
+    with session() as db:
+        return identity._active(db, lead_id).paused_at
+
+
+def _on_hold(lead_id: int, text: str, lang: str, ip: str | None) -> Reply | None:
+    """Разговор взял человек: один раз говорим об этом лиду, дальше молчим и зовём менеджера."""
+    since = _held_since(lead_id)
+    if not since:
+        return None
+    if not allow_message(ip, lead_id):
+        return Reply("", lead_id, lang, "on_hold", ["rate_limited"])
+    with session() as db:
+        told = any((m.meta or {}).get("route") in ("template:on_hold", "manager") and m.created_at >= since
+                   for m in identity.thread(db, lead_id, last=30) if m.direction == "out")
+    try:
+        integrations.get("messenger").send("manager", f"Лид #{lead_id} пишет, агент на паузе, ответьте в панели:\n"
+                                                      f"{text[:500]}\n{get_settings().public_base_url}"
+                                                      f"/console#lead-{lead_id}")
+    except Exception:
+        log.exception("manager was not notified about held lead %s", lead_id)
+    return Reply("" if told else guards.template("on_hold", lang), lead_id, lang, "template:on_hold", ["on_hold"])
 
 
 CODE_RE = re.compile(r"^\s*(?:код|code)?[\s:]*(\d{3})[\s-]?(\d{3})\s*\.?\s*$", re.IGNORECASE)
@@ -339,7 +372,15 @@ def _code_turn(lead_id: int, text: str, lang: str) -> Reply | None:
             name = "code_ok"
         except identity.IdentityError as e:
             name = {"code_wrong": "code_wrong", "code_locked": "code_locked"}.get(e.reason, "code_missing")
-    return Reply(guards.template(name, lang), lead_id, lang, f"template:{name}", [name])
+    text = guards.template(name, lang)
+    if name == "code_ok":
+        from app import proposals
+        if (proposals.status_for_agent(lead_id) or "").startswith("drafted"):  # предложение ждало почту
+            text = ("Your email is confirmed. A manager is checking your proposal and will send it to this address. "
+                    "Anything you would like to add before it goes out?" if lang == "en" else
+                    "Почта подтверждена. Менеджер проверяет ваше предложение и пришлёт его на этот адрес. "
+                    "Хотите что-то уточнить, пока оно готовится?")
+    return Reply(text, lead_id, lang, f"template:{name}", [name])
 
 
 def _decide(lead_id: int, channel: str, text: str, lang: str, ip: str | None, llm: LLM) -> Reply:
@@ -498,6 +539,8 @@ def _converse(lead_id: int, channel: str, lang: str, llm: LLM, items: list, lead
                     if reply else ["empty_reply"])
         with span("guard", "output", lead_id=lead_id, channel=channel, attempt=attempt) as g:
             g.data["problems"] = problems
+            if "prompt_leak" in problems:
+                g.data["leaked"] = guards.leaked_words(reply)
             g.status = "blocked" if problems else "ok"
         if not problems:
             break
@@ -538,10 +581,12 @@ def resume(channel: str, external_id: str, llm: LLM | None = None) -> Reply:
         lead = identity.find_lead(db, channel, external_id)
         lead_id = lead.id
         last_in = [m.text for m in identity.thread(db, lead_id, last=10) if m.direction == "in"]
-    lang = guards.detect_lang(last_in[-1]) if last_in else "ru"
+    lang = guards.lang_of(last_in)
     with span("agent", "resume", lead_id=lead_id, channel=channel) as s:
         try:
             llm.check_budget()
+            if _held_since(lead_id):
+                raise RuntimeError("a manager is handling this lead")
             history, lead_texts = _history(lead_id, channel)
             facts = _facts(lead_id)
             plan = stages.plan(facts, "none", _lead_turn(lead_id) + 1)

@@ -80,3 +80,6 @@ table.grid { width: 100%; border-collapse: collapse; font-size: 14px; }
   .kpi strong { font-size: 22px; }
   .page { padding: 16px 14px 32px; }
 }
+
+/* Нельзя нажать: видно сразу */
+.bw-btn:disabled { background: #E6EDF3; border-color: #E6EDF3; color: #5B7186; box-shadow: none; cursor: not-allowed; }

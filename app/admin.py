@@ -1,29 +1,30 @@
-"""Панель менеджера: лиды, единая лента и демо-ящик почты. Только чтение + «ответить как лид» для демо.
+"""Панель: лиды, единая лента, ответ человека, предложения, почта, календарь, CRM, база знаний.
 
-Доступ: если задан ADMIN_PASSWORD — HTTP Basic (любой логин, этот пароль); если не задан — панель открыта
-(локально API слушает только 127.0.0.1, на стенде сверху ещё пароль Caddy).
-"""
+Доступ по ролям: app/auth.py и docs/panel_roles.md. Гостю открыты только /me, вход и свой лид."""
 
 import logging
-import secrets
+import re
 from datetime import UTC, datetime
 from email.message import EmailMessage as Mime
 from email.utils import make_msgid
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, HTTPException
-from fastapi.security import HTTPBasic, HTTPBasicCredentials
+from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response
+from fastapi.concurrency import run_in_threadpool
 from pydantic import BaseModel, Field
 from sqlalchemy import desc, func, select
+from sqlalchemy.dialects.postgresql import distinct_on
 
-from app import crm, identity, scoring, tools
+from app import auth, control, crm, guards, identity, kb, kb_docs, scoring, tools
+from app.auth import panel_request, require_admin, require_manager
 from app.db import session
+from app.llm import BudgetExceeded
 from app.models import ChannelLink, EmailMessage, Lead, LeadFact, Message
 from app.settings import get_settings
+from app.trace import span
 
 log = logging.getLogger("admin")
 
-_basic = HTTPBasic(auto_error=False)
 FILTERED = {"template:vendor_spam", "template:jobseeker", "template:injection"}
 STAGE_LABEL = {"contact": "Contact", "diagnosis": "Diagnosis", "qualify": "Qualifying", "solution": "Solution",
                "objections": "Objection", "book": "Ready to book", "booked": "Meeting booked", "nurture": "Nurture", "manager": "Manager",
@@ -31,16 +32,69 @@ STAGE_LABEL = {"contact": "Contact", "diagnosis": "Diagnosis", "qualify": "Quali
 STAGE_TONE = {"book": "ok", "booked": "ok", "manager": "warn", "objections": "warn", "nurture": ""}
 
 
-def require_manager(cred: Annotated[HTTPBasicCredentials | None, Depends(_basic)]) -> str:
-    pw = get_settings().admin_password
-    if not pw:
-        return "manager"
-    if cred is None or not secrets.compare_digest(cred.password.encode(), pw.encode()):
-        raise HTTPException(401, "auth required", headers={"WWW-Authenticate": 'Basic realm="BlueWhite panel"'})
-    return cred.username or "manager"
+def audited(req: Request):
+    """Журнал: кто (роль и адрес), что и когда изменил из панели, и чем кончилось. Отказы тоже пишем."""
+    if req.method in ("GET", "HEAD") or req.url.path.endswith("/login"):  # вход пишется отдельно
+        yield
+        return
+    ids = {k: int(v) for k, v in req.path_params.items() if str(v).isdigit()}
+    path = req.scope["route"].path.removeprefix("/api/admin")
+    with span("audit", f"{req.method} {path}", lead_id=ids.get("lead_id"), role=auth.role_of(req),
+              ip=auth.client_ip(req), **{k: v for k, v in ids.items() if k != "lead_id"}):
+        yield
 
 
-router = APIRouter(prefix="/api/admin", dependencies=[Depends(require_manager)])
+router = APIRouter(prefix="/api/admin", dependencies=[Depends(panel_request), Depends(audited)])   # гостю тоже
+staff = APIRouter(prefix="/api/admin",
+                  dependencies=[Depends(panel_request), Depends(audited), Depends(require_manager)])
+
+
+# ---------------------------------------------------------------- вход
+
+class LoginIn(BaseModel):
+    password: str = Field(default="", max_length=200)
+    role: str | None = None
+
+
+@router.get("/me")
+def me(req: Request):
+    return {"role": auth.role_of(req), "open": auth.open_mode(), "paused": control.paused(),
+            "paused_by_server": get_settings().agent_paused}
+
+
+@router.post("/login")
+def login(body: LoginIn, req: Request, resp: Response):
+    role = auth.login(req, resp, body.password, body.role)
+    with span("admin", "login", role=role):
+        return {"role": role}
+
+
+@router.post("/logout")
+def logout(resp: Response):
+    resp.delete_cookie(auth.COOKIE)
+    return {"ok": True}
+
+
+def _own_lead(req: Request) -> int | None:
+    """Лид гостя: тот, чей разговор идёт в виджете этого же браузера."""
+    sid = req.headers.get("x-bw-session") or ""
+    if not re.fullmatch(r"[A-Za-z0-9_-]{16,64}", sid):
+        return None
+    with session() as db:
+        own = identity.find_lead(db, "web", sid)
+        return own.id if own else None
+
+
+class PauseIn(BaseModel):
+    paused: bool
+
+
+@router.put("/pause")
+def pause_all(body: PauseIn, role: Annotated[str, Depends(require_admin)]):
+    """Аварийная пауза: агент перестаёт отвечать всем."""
+    with span("admin", "pause_all", paused=body.paused, role=role):
+        control.put(control.PAUSE, "1" if body.paused else "0", role)
+    return {"paused": control.paused()}
 
 
 def _meeting(facts: dict) -> dict | None:
@@ -67,44 +121,71 @@ def _stage(facts: dict, last_route: str | None) -> tuple[str, str]:
     return ({"hot": ("Hot · qualify", "ok"), "warm": ("Warm", "")}.get(lab) or ("New", ""))
 
 
+def _facts_and_channels(db, ids: list[int]) -> tuple[dict, dict]:
+    """Факты и каналы сразу для всех лидов: два запроса вместо двух на каждого."""
+    facts: dict[int, dict] = {i: {} for i in ids}
+    channels: dict[int, dict] = {i: {} for i in ids}
+    for f in db.scalars(select(LeadFact).where(LeadFact.lead_id.in_(ids))):
+        facts[f.lead_id][f.key] = f.value
+    for c in db.scalars(select(ChannelLink).where(ChannelLink.lead_id.in_(ids)).order_by(ChannelLink.id)):
+        channels[c.lead_id].setdefault(c.channel, []).append(c.external_id)
+    return facts, channels
+
+
+def _edge(db, ids: list[int], *where, newest: bool = True) -> dict[int, Message]:
+    """Последнее (или первое) сообщение каждого лида, подходящее под условие."""
+    order = ((Message.created_at.desc(), Message.id.desc()) if newest else (Message.created_at, Message.id))
+    return {m.lead_id: m for m in db.scalars(select(Message).where(Message.lead_id.in_(ids), *where)
+                                             .ext(distinct_on(Message.lead_id)).order_by(Message.lead_id, *order))}
+
+
+LIST_LIMIT = 300
+
+
 @router.get("/leads")
-def leads():
+def leads(req: Request):
+    from app.models import Proposal
+    guest = auth.role_of(req) == "guest"
+    own = _own_lead(req) if guest else None
+    out = []
     with session() as db:
-        rows = db.scalars(select(Lead).where(Lead.status == "active").order_by(desc(Lead.id)).limit(300)).all()
-        out = []
-        for lead in rows:
-            last = db.scalar(select(Message).where(Message.lead_id == lead.id)
-                             .order_by(desc(Message.created_at), desc(Message.id)).limit(1))
-            if last is None:
-                continue
-            last_out = db.scalar(select(Message).where(Message.lead_id == lead.id, Message.direction == "out")
-                                 .order_by(desc(Message.created_at), desc(Message.id)).limit(1))
-            facts = tools.facts_of(lead.id)
-            first_in = db.scalar(select(Message.text).where(Message.lead_id == lead.id, Message.direction == "in")
-                                 .order_by(Message.created_at, Message.id).limit(1))
-            stage, tone = _stage(facts, (last_out.meta or {}).get("route") if last_out else None)
-            from app.models import Proposal
-            prop = db.scalar(select(Proposal.status).where(Proposal.lead_id == lead.id, Proposal.status != "replaced")
-                             .order_by(desc(Proposal.id)).limit(1))
+        last_at = func.max(Message.created_at)
+        stats = db.execute(select(Lead, func.count(Message.id)).join(Message, Message.lead_id == Lead.id)
+                           .where(Lead.status == "active").group_by(Lead.id).order_by(last_at.desc())
+                           .limit(LIST_LIMIT)).all()
+        ids = [lead.id for lead, _ in stats]
+        facts_by, channels_by = _facts_and_channels(db, ids)
+        last_by = _edge(db, ids)
+        out_by = _edge(db, ids, Message.direction == "out")
+        in_by = _edge(db, ids, Message.direction == "in")
+        first_by = _edge(db, ids, Message.direction == "in", newest=False)
+        prop_by = dict(db.execute(select(Proposal.lead_id, Proposal.status)
+                                  .where(Proposal.lead_id.in_(ids), Proposal.status != "replaced")
+                                  .ext(distinct_on(Proposal.lead_id)).order_by(Proposal.lead_id, Proposal.id.desc())).all())
+        for lead, n in stats:
+            i, facts, last = lead.id, facts_by[lead.id], last_by[lead.id]
+            stage, tone = _stage(facts, (out_by[i].meta or {}).get("route") if i in out_by else None)
+            route = (last.meta or {}).get("route")
             out.append({
-                "id": lead.id, "name": lead.name or facts.get("name"), "company": facts.get("company"),
+                "id": i, "name": lead.name or facts.get("name"), "company": facts.get("company"),
                 "niche": facts.get("niche"), "market": facts.get("market"),
                 "score": int(facts.get("score") or 0), "label": facts.get("score_label"),
-                "channels": sorted({c for c in db.scalars(select(ChannelLink.channel)
-                                                         .where(ChannelLink.lead_id == lead.id))}),
+                "channels": sorted(channels_by[i]),
                 "stage": stage, "tone": tone, "duplicate_of": lead.possible_duplicate_of,
-                "first": (first_in or "")[:80], "last_at": last.created_at.isoformat(),
-                "messages": db.scalar(select(func.count()).select_from(Message).where(Message.lead_id == lead.id)),
-                "proposal": prop,
+                "handoff": bool(facts.get("handoff")),
+                "first": first_by[i].text[:80] if i in first_by else "", "last_at": last.created_at.isoformat(),
+                "last": " ".join(last.text.split())[:140],
+                "last_by": "lead" if last.direction == "in" else "manager" if route == "manager" else "agent",
+                "last_in_at": in_by[i].created_at.isoformat() if i in in_by else None,
+                "messages": n, "proposal": prop_by.get(i), "paused": lead.paused_at is not None,
             })
-    out.sort(key=lambda x: x["last_at"], reverse=True)
-    out.sort(key=lambda x: -x["score"])  # сортировка устойчивая: при равном скоринге свежие выше
-    today = datetime.now(UTC).date().isoformat()
-    midnight = datetime.now(UTC).replace(hour=0, minute=0, second=0, microsecond=0)
-    with session() as db:
+        midnight = datetime.now(UTC).replace(hour=0, minute=0, second=0, microsecond=0)
         mails_today = db.scalar(select(func.count()).select_from(EmailMessage)
                                 .where(EmailMessage.created_at >= midnight))
-    return {"leads": out, "kpi": {
+    out.sort(key=lambda x: -x["score"])  # сортировка устойчивая: при равном скоринге свежие выше
+    today = midnight.date().isoformat()
+    return {"leads": [x for x in out if x["id"] == own] if guest else out, "limit": LIST_LIMIT,
+            "kpi": None if guest else {
         "total": len(out), "hot": sum(x["label"] == "hot" for x in out),
         "with_manager": sum(x["stage"] == "Manager" for x in out),
         "to_approve": sum(x["proposal"] in ("pending", "failed") for x in out),
@@ -112,15 +193,18 @@ def leads():
 
 
 @router.get("/leads/{lead_id}")
-def lead(lead_id: int):
+def lead(lead_id: int, req: Request):
+    guest = auth.role_of(req) == "guest"
     with session() as db:
         lead = db.get(Lead, lead_id)
-        if not lead:
+        if not lead or (guest and identity._active(db, lead_id).id != _own_lead(req)):
             raise HTTPException(404, "no such lead")
         lead = identity._active(db, lead_id)
         msgs = identity.thread(db, lead.id)
         facts = tools.facts_of(lead.id)
         pts, why = scoring.score(facts)
+        stage, tone = _stage(facts, next(((m.meta or {}).get("route") for m in reversed(msgs)
+                                          if m.direction == "out"), None))
         thread = [{"id": m.id, "channel": m.channel, "direction": m.direction, "text": m.text,
                    "at": m.created_at.isoformat(), "route": (m.meta or {}).get("route"),
                    "stage": (m.meta or {}).get("stage"), "request_id": (m.meta or {}).get("request_id"),
@@ -133,10 +217,96 @@ def lead(lead_id: int):
                                       .order_by(EmailMessage.created_at))]
     shown = {k: v for k, v in facts.items() if k not in ("score", "score_label")}
     shown = {k: v for k, v in shown.items() if not k.startswith("crm_")}
-    return {"id": lead.id, "name": lead.name or facts.get("name"), "facts": shown, "score": pts,
+    out = {"id": lead.id, "name": lead.name or facts.get("name"), "facts": shown, "score": pts,
             "crm": crm.status(facts), "meeting": _meeting(facts), "proposal": _proposal(lead.id),
-            "label": scoring.label(pts), "why": why, "channels": channels,
-            "duplicate_of": lead.possible_duplicate_of, "thread": thread, "emails": emails}
+            "label": scoring.label(pts), "why": scoring.in_english(why), "channels": channels,
+            "stage": stage, "tone": tone, "language": lead.language, "since": lead.created_at.isoformat(),
+            "duplicate_of": lead.possible_duplicate_of, "thread": thread, "emails": emails,
+            "paused": lead.paused_at is not None}
+    if guest:  # внутренняя кухня агентства: черновик предложения, CRM, похожие лиды
+        out |= {"proposal": None, "crm": None, "duplicate_of": None, "emails": []}
+    return out
+
+
+# ---------------------------------------------------------------- человек ведёт разговор
+
+def _live(db, lead_id: int) -> Lead:
+    if not db.get(Lead, lead_id):
+        raise HTTPException(404, "no such lead")
+    return identity._active(db, lead_id)
+
+
+@staff.put("/leads/{lead_id}/pause")
+def pause_lead(lead_id: int, body: PauseIn):
+    with span("admin", "pause_lead", lead_id=lead_id, paused=body.paused), session() as db:
+        lead = _live(db, lead_id)
+        lead.paused_at = (lead.paused_at or func.now()) if body.paused else None
+    return {"paused": body.paused}
+
+
+class HumanReply(BaseModel):
+    text: str = Field(min_length=1, max_length=4000)
+
+
+@staff.post("/leads/{lead_id}/reply")
+def human_reply(lead_id: int, body: HumanReply):
+    """Ответ менеджера туда, где лид писал последним. Агент после этого молчит, пока его не включат."""
+    text = body.text.strip()
+    if not text:
+        raise HTTPException(422, "Write a message first.")
+    with session() as db:
+        lead = _live(db, lead_id)
+        lid, ch, was = lead.id, identity.reply_channel(db, lead_id), lead.paused_at
+        links = identity.channels_of(db, lid)
+        lang = guards.lang_of([m.text for m in identity.thread(db, lid, last=10) if m.direction == "in"])
+        if not ch:
+            raise HTTPException(409, "This lead has not written yet, there is nowhere to reply.")
+        lead.paused_at = was or func.now()  # часы базы, как у сообщений; до отправки: агент не должен ответить одновременно
+    try:
+        with span("admin", "human_reply", lead_id=lid, channel=ch, chars=len(text)):
+            _deliver(lid, ch, links, text, lang)
+    except HTTPException:
+        with session() as db:  # не ушло: возвращаем как было
+            identity._active(db, lid).paused_at = was
+        raise
+    with session() as db:
+        identity.add_message(db, lid, ch, "out", text, meta={"route": "manager"})
+    return {"ok": True, "channel": ch}
+
+
+def _deliver(lid: int, ch: str, links: dict, text: str, lang: str) -> None:
+    if ch == "telegram":
+        from channels.telegram import Bot
+        token = get_settings().telegram_bot_token
+        if not token or not links.get("telegram"):
+            raise HTTPException(503, "The Telegram bot is not connected.")
+        try:
+            Bot(token).send(links["telegram"][0], text)
+        except Exception as e:
+            log.exception("manager reply to lead %s failed", lid)
+            raise HTTPException(502, "Telegram did not accept the message. Try again.") from e
+    elif ch == "email":
+        from channels import email as mail
+        if not links.get("email") or not mail.send_to_lead(lid, links["email"][0], text, lang):
+            raise HTTPException(502, "The email was not sent. Try again.")
+    # web: виджет сам забирает новые сообщения
+
+
+@staff.post("/leads/{lead_id}/merge")
+def merge_duplicate(lead_id: int):
+    """Менеджер подтвердил, что это один человек: всё переходит к лиду, на которого указывает пометка."""
+    with session() as db:
+        lead = _live(db, lead_id)
+        if not lead.possible_duplicate_of:
+            raise HTTPException(409, "This lead is not marked as a possible duplicate.")
+        return {"id": identity.merge(db, lead.possible_duplicate_of, lead.id, reason="manager").id}
+
+
+@staff.post("/leads/{lead_id}/not-duplicate")
+def not_duplicate(lead_id: int):
+    with span("admin", "not_duplicate", lead_id=lead_id), session() as db:
+        _live(db, lead_id).possible_duplicate_of = None
+    return {"ok": True}
 
 
 def _proposal(lead_id: int) -> dict | None:
@@ -169,25 +339,104 @@ def _p_call(fn, *a):
         raise HTTPException(409, str(e)) from e
 
 
-@router.put("/proposals/{pid}")
+class ProposalNew(BaseModel):
+    services: list[str] = Field(min_length=1, max_length=2)
+    goal: str = Field(default="", max_length=400)
+
+
+@staff.get("/services")
+def services():
+    from app import proposals
+    return [{"key": k, "name": s["name"]["en"], "price_eur": s["price_eur"], "unit": s["unit"]}
+            for k, s in proposals.catalog().items()]
+
+
+@staff.post("/leads/{lead_id}/proposal")
+def proposal_new(lead_id: int, body: ProposalNew):
+    """Черновик по кнопке в панели. Лиду ничего не уходит, пока менеджер не отправит."""
+    from app import proposals
+    with session() as db:
+        lid = _live(db, lead_id).id
+    out = _p_call(lambda: proposals.draft(lid, body.services, body.goal, notify=False))
+    return {"id": out["proposal_id"]}
+
+
+TEXT_FACTS = ("name", "company", "website", "role", "niche", "market")
+NUMBER_FACTS = ("budget_eur_month", "deal_size_eur", "timeline_months")
+YES_NO_FACTS = ("is_b2b", "has_outbound_team")
+FACT_NAMES = {"budget_eur_month": "Budget", "deal_size_eur": "Their average deal", "timeline_months": "Start"}
+
+
+def _clean_fact(key: str, raw: str | None) -> str | None:
+    """Проверенное значение или None (поле очистили)."""
+    v = " ".join((raw or "").split())
+    if not v:
+        return None
+    if key in NUMBER_FACTS:
+        n = scoring._num(v.replace("€", ""))
+        if n is None or not 0 <= n <= 100_000_000:  # nan сюда тоже не проходит
+            raise HTTPException(422, f"{FACT_NAMES[key]}: enter a number, for example 2000")
+        return str(int(n)) if n == int(n) else str(n)
+    if key in YES_NO_FACTS:
+        if v not in ("true", "false"):
+            raise HTTPException(422, "Choose yes or no")
+        return v
+    if key == "website" and not re.fullmatch(r"(https?://)?[\w-]+(\.[\w-]+)+(:\d+)?(/\S*)?", v):
+        raise HTTPException(422, "Website: enter an address like example.com")
+    return v[:120 if key == "name" else 500]
+
+
+class FactsIn(BaseModel):
+    facts: dict[str, str | None] = Field(min_length=1, max_length=20)
+
+
+@staff.put("/leads/{lead_id}/facts")
+def facts_save(lead_id: int, body: FactsIn):
+    """Менеджер поправил данные лида: балл пересчитывается, агент эти поля больше не меняет."""
+    wrong = set(body.facts) - {*TEXT_FACTS, *NUMBER_FACTS, *YES_NO_FACTS}
+    if wrong:
+        raise HTTPException(422, f"cannot edit: {', '.join(sorted(wrong))}")
+    new = {k: _clean_fact(k, v) for k, v in body.facts.items()}
+    with session() as db:
+        lead = _live(db, lead_id)
+        lid = lead.id
+        rows = {f.key: f for f in db.scalars(select(LeadFact).where(LeadFact.lead_id == lid))}
+        old = {k: rows[k].value if k in rows else None for k in new}
+        if "name" in new:
+            old["name"] = lead.name or old["name"]
+            lead.name = new["name"]
+        changed = {k: v for k, v in new.items() if v != old[k]}
+        for k, v in changed.items():
+            if v is not None:
+                identity.set_fact(db, lid, k, v, source="manager")
+            elif k in rows:
+                db.delete(rows[k])
+    if changed:
+        with span("audit", "facts", lead_id=lid, before={k: old[k] for k in changed}, after=changed):
+            tools.lead_score(lid)
+        crm.after_turn(lid)
+    return {"changed": sorted(changed)}
+
+
+@staff.put("/proposals/{pid}")
 def proposal_save(pid: int, body: ProposalEdit):
     from app import proposals
     return _p_call(proposals.save, pid, body.subject, body.body)
 
 
-@router.post("/proposals/{pid}/send")
+@staff.post("/proposals/{pid}/send")
 def proposal_send(pid: int):
     from app import proposals
     return _p_call(proposals.send, pid, "panel")
 
 
-@router.post("/proposals/{pid}/reject")
+@staff.post("/proposals/{pid}/reject")
 def proposal_reject(pid: int):
     from app import proposals
     return _p_call(proposals.reject, pid, "panel")
 
 
-@router.post("/leads/{lead_id}/crm-sync")
+@staff.post("/leads/{lead_id}/crm-sync")
 def crm_sync(lead_id: int):
     """Кнопка «Повторить» в панели: отправить лида в HubSpot сейчас, даже если данные не менялись."""
     with session() as db:
@@ -196,7 +445,7 @@ def crm_sync(lead_id: int):
     return crm.sync_lead(lead_id, force=True)
 
 
-@router.get("/mail")
+@staff.get("/mail")
 def mailbox():
     with session() as db:
         rows = db.scalars(select(EmailMessage).order_by(desc(EmailMessage.created_at)).limit(200)).all()
@@ -218,7 +467,7 @@ class LeadMail(BaseModel):
     authenticated: bool = True  # снять галочку = показать, что подделанное письмо отбрасывается
 
 
-@router.post("/mail/simulate")
+@staff.post("/mail/simulate")
 def simulate(body: LeadMail):
     """Демо без настоящего ящика: письмо «от лида» проходит тот же разбор, что и настоящее из Gmail."""
     from channels import email as ch
@@ -251,7 +500,7 @@ def simulate(body: LeadMail):
 
 # ---------------------------------------------------------------- календарь встреч (вкладка Calendar)
 
-@router.get("/calendar")
+@staff.get("/calendar")
 def calendar_week(start: str | None = None):
     """Неделя пн-пт по Риге: наши встречи из базы и свободное время из календаря (Cal.com или заглушка)."""
     from datetime import date as _date
@@ -308,15 +557,18 @@ PIPE = [("not_sent", "Not in CRM yet"), ("qualifiedtobuy", "Qualified to buy"),
         ("appointmentscheduled", "Appointment scheduled"), ("failed", "Sync failed")]
 
 
-@router.get("/crm")
+@staff.get("/crm")
 def crm_pipeline():
     """Сделки так, как они уходят в HubSpot: этап сделки, сумма, приоритет; кто не попал и почему."""
     cols = {k: [] for k, _ in PIPE}
     kept_out: dict[str, int] = {}
     with session() as db:
-        ids = db.scalars(select(Lead.id).where(Lead.status == "active").order_by(desc(Lead.id)).limit(300)).all()
-    for lid in ids:
-        payload, why, facts = crm.build(lid)
+        rows = db.scalars(select(Lead).where(Lead.status == "active").order_by(desc(Lead.id))
+                          .limit(LIST_LIMIT)).all()
+        facts_by, channels_by = _facts_and_channels(db, [x.id for x in rows])
+    for row in rows:
+        lid = row.id
+        payload, why, facts = crm.build(lid, (row.name, facts_by[lid], channels_by[lid]))
         if payload is None:
             key = "spam / job seekers" if why.startswith("not a client") else "score below threshold"
             kept_out[key] = kept_out.get(key, 0) + 1
@@ -338,3 +590,65 @@ def crm_pipeline():
     return {"columns": [{"key": k, "title": t, "deals": cols[k]} for k, t in PIPE],
             "kept_out": kept_out, "mode": get_settings().crm_mode, "min_score": get_settings().crm_min_score,
             "pipeline_eur_month": total}
+
+
+# ---------------------------------------------------------------- база знаний
+
+def _kb(fn, *a):
+    try:
+        return fn(*a)
+    except kb_docs.KbDenied as e:
+        raise HTTPException(422, str(e)) from e
+    except BudgetExceeded as e:
+        raise HTTPException(503, "The daily AI budget is used up. Try again tomorrow.") from e
+
+
+@staff.get("/kb")
+def kb_list():
+    return kb_docs.listing()
+
+
+@staff.get("/kb/search")
+def kb_try(q: Annotated[str, Query(min_length=2, max_length=300)]):
+    """Проверка «что найдёт агент»: тот же поиск и та же маска цен."""
+    return {"hits": _kb(kb.search, q)}
+
+
+@staff.post("/kb/file")
+async def kb_file(req: Request, name: Annotated[str, Query(min_length=1, max_length=300)]):
+    data = bytearray()
+    async for part in req.stream():
+        data += part
+        if len(data) > kb_docs.MAX_BYTES:
+            raise HTTPException(413, "The file is larger than 10 MB.")
+    return await run_in_threadpool(_kb, kb_docs.add_file, name, bytes(data))
+
+
+class KbUrl(BaseModel):
+    url: str = Field(min_length=8, max_length=500)
+
+
+@staff.post("/kb/url")
+def kb_url(body: KbUrl):
+    return _kb(kb_docs.add_url, body.url)
+
+
+@staff.get("/kb/{doc_id}/chunks")
+def kb_chunks(doc_id: int):
+    return {"chunks": _kb(kb_docs.chunks_of, doc_id)}
+
+
+class KbVerified(BaseModel):
+    verified: bool
+
+
+@staff.put("/kb/{doc_id}/verified")
+def kb_verified(doc_id: int, body: KbVerified):
+    _kb(kb_docs.set_verified, doc_id, body.verified)
+    return {"verified": body.verified}
+
+
+@staff.delete("/kb/{doc_id}")
+def kb_delete(doc_id: int):
+    _kb(kb_docs.remove, doc_id)
+    return {"ok": True}

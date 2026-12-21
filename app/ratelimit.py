@@ -9,6 +9,12 @@ from app.models import RateEvent
 from app.settings import get_settings
 
 
+def count(key: str, window: timedelta) -> int:
+    with session() as db:
+        return db.scalar(select(func.count()).select_from(RateEvent)
+                         .where(RateEvent.key == key, RateEvent.created_at >= datetime.now(UTC) - window)) or 0
+
+
 def hit(key: str, limit: int, window: timedelta) -> bool:
     """Записать событие и вернуть True, если лимит ещё не превышен."""
     since = datetime.now(UTC) - window

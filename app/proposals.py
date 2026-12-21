@@ -79,11 +79,8 @@ def render(lang: str, name: str | None, facts: dict, services: list[str], goal: 
     subj = (f"Proposal for {who}" if en else f"Предложение для {who}") if who else ("Proposal" if en else "Предложение")
     hello = (f"Hello {name}," if en else f"Здравствуйте, {name}!") if name else ("Hello," if en else "Здравствуйте!")
     lines = [hello, ""]
-    ctx = ", ".join(x for x in (facts.get("niche"), facts.get("market")) if x)
-    if en:
-        lines.append("Thank you for the conversation. Here is what we suggest" + (f" for {ctx}" if ctx else "") + ".")
-    else:
-        lines.append("Спасибо за разговор. Вот что мы предлагаем" + (f" ({ctx})" if ctx else "") + ".")
+    lines.append("Thank you for the conversation. Here is what we suggest." if en
+                 else "Спасибо за разговор. Ниже то, что мы предлагаем.")
     if goal:
         lines += ["", ("Goal: " if en else "Цель: ") + goal.strip()[:400].rstrip(".") + "."]
     for _, c in chosen:
@@ -105,7 +102,9 @@ def render(lang: str, name: str | None, facts: dict, services: list[str], goal: 
     return subj, "\n".join(lines), monthly, once
 
 
-def draft(lead_id: int, services: list[str], goal: str | None = None, lang: str | None = None) -> dict:
+def draft(lead_id: int, services: list[str], goal: str | None = None, lang: str | None = None,
+          notify: bool = True) -> dict:
+    """notify=False: черновик создал сам менеджер в панели, писать ему об этом в Telegram незачем."""
     services = list(dict.fromkeys(s.strip() for s in services if s and s.strip()))[:2]
     unknown = [s for s in services if s not in catalog()]
     if not services or unknown:
@@ -133,7 +132,8 @@ def draft(lead_id: int, services: list[str], goal: str | None = None, lang: str 
         db.add(p)
         db.flush()
         pid = p.id
-    _notify_manager(pid)
+    if notify:
+        _notify_manager(pid)
     return {"proposal_id": pid, "status": "pending_manager_review", "flags": flags,
             "next": ("A manager reviews it and sends it by email. Tell the person exactly that, in one sentence, "
                      "with no prices beyond what you already said. " +
@@ -142,33 +142,52 @@ def draft(lead_id: int, services: list[str], goal: str | None = None, lang: str 
 
 
 def _notify_manager(pid: int) -> None:
+    """Карточка менеджеру в Telegram: что за клиент, что предлагаем, что будет после каждой кнопки."""
     with session() as db:
         p = db.get(Proposal, pid)
         lead = db.get(Lead, p.lead_id)
         facts = _facts(db, p.lead_id)
+        emails = identity.channels_of(db, p.lead_id).get("email") or []
     who = facts.get("company") or lead.name or f"лид #{p.lead_id}"
-    names = ", ".join(catalog()[s]["name"]["ru"] for s in p.services)
-    money = " + ".join(x for x in (f"{_eur(p.monthly_eur)}/мес" if p.monthly_eur else "",
+    names = " + ".join(catalog()[s]["name"]["ru"] for s in p.services)
+    money = " + ".join(x for x in (f"от {_eur(p.monthly_eur)}/мес" if p.monthly_eur else "",
                                    f"{_eur(p.once_eur)} разово" if p.once_eur else "") if x)
-    warn = []
-    if "budget_below_price" in p.flags:
-        warn.append(f"⚠ бюджет лида {facts.get('budget_eur_month')} €/мес ниже прайса")
-    if "no_email" in p.flags:
-        warn.append("⚠ почта лида не подтверждена: отправить пока нельзя")
-    url = f"{get_settings().public_base_url.rstrip('/')}/console#leads"
-    txt = (f"Предложение на проверку #{pid}: {who}\n{names}\n{money}\n" + "\n".join(warn) +
-           f"\n\n{p.body[:1500]}\n\nПанель: {url}")
+    budget = f"бюджет клиента {_eur(_int(facts.get('budget_eur_month')))}/мес" if facts.get("budget_eur_month") else ""
+    to = None
+    if emails:
+        user, _, dom = emails[0].partition("@")
+        to = f"{user[:2]}***@{dom}"
+    lines = [f"🟡 Нужно ваше решение: предложение для {who}", "",
+             f"Предлагаем: {names}, {money}"]
+    if budget:
+        lines.append(budget[0].upper() + budget[1:] + (" ⚠ ниже цены" if "budget_below_price" in p.flags else ""))
+    lines.append(f"Почта клиента: {to} (подтверждена)" if to else "⚠ Почта клиента ещё не подтверждена: отправить пока нельзя, агент её запросит")
+    lines += ["", "Что делают кнопки:",
+              f"✅ Отправить — письмо ниже уйдёт клиенту{' на ' + to if to else ''}, в чат ему придёт короткое уведомление",
+              "✏️ Поправить — пришлю текст, вы измените его прямо здесь, в чате",
+              "✕ Не отправлять — клиенту ничего не уйдёт", "", f"— Текст письма{' (с вашей правкой)' if p.edited else ''} —", f"Тема: {p.subject}", "", p.body]
     try:
-        integrations.get("messenger").send("manager", txt, buttons=[("Отправить", f"prop:send:{pid}"),
-                                                                    ("Поправить", f"prop:edit:{pid}")])
+        integrations.get("messenger").send("manager", "\n".join(lines), buttons=[
+            ("✅ Отправить", f"prop:send:{pid}"), ("✏️ Поправить", f"prop:edit:{pid}"), ("✕ Не отправлять", f"prop:reject:{pid}")])
     except Exception:
         log.exception("manager notification about proposal %s failed", pid)
+
+
+def for_edit(pid: int) -> dict:
+    """Текст для правки в Telegram. Решённое предложение править нельзя."""
+    with session() as db:
+        p = db.get(Proposal, pid)
+        if p is None:
+            raise ProposalDenied("no such proposal")
+        if p.status not in OPEN:
+            raise ProposalDenied(f"proposal is {p.status}: nothing to edit")
+        return {"lead_id": p.lead_id, "subject": p.subject, "body": p.body}
 
 
 def save(pid: int, subject: str, body: str) -> dict:
     """Менеджер поправил текст. Цена вне прайса не сохраняется (случай 2)."""
     with session() as db:
-        p = db.get(Proposal, pid)
+        p = db.get(Proposal, pid, with_for_update=True)
         if p is None:
             raise ProposalDenied("no such proposal")
         if p.status not in OPEN:

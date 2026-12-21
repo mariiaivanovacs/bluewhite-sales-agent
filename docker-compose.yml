@@ -42,6 +42,7 @@ services:
       CRM_MODE: ${CRM_MODE:-mock}
       CALENDAR_MODE: ${CALENDAR_MODE:-mock}
       MESSENGER_MODE: ${MESSENGER_MODE:-mock}
+      MANAGER_CHAT_ID: ${MANAGER_CHAT_ID:-}
     ports: ["127.0.0.1:8160:8160"]
     depends_on:
       db: { condition: service_healthy }
@@ -57,6 +58,24 @@ services:
       CRM_MODE: ${CRM_MODE:-mock}
       CALENDAR_MODE: ${CALENDAR_MODE:-mock}
       MESSENGER_MODE: ${MESSENGER_MODE:-mock}
+      MANAGER_CHAT_ID: ${MANAGER_CHAT_ID:-}
+    restart: unless-stopped
+    depends_on:
+      db: { condition: service_healthy }
+  manager-bot:
+    build: .
+    command: ["uv", "run", "--no-dev", "python", "-m", "channels.telegram", "--manager"]
+    profiles: ["manager"]   # нужен MANAGER_BOT_TOKEN в .env: docker compose --profile manager up -d
+    env_file:
+      - path: .env
+        required: false
+    environment:
+      DATABASE_URL: postgresql+psycopg://bw:${DB_PASSWORD:-bw}@db:5432/bw
+      N8N_WEBHOOK_SECRET: ${N8N_WEBHOOK_SECRET:-local-dev-only-change-me}
+      CRM_MODE: ${CRM_MODE:-mock}
+      CALENDAR_MODE: ${CALENDAR_MODE:-mock}
+      MESSENGER_MODE: ${MESSENGER_MODE:-mock}
+      MANAGER_CHAT_ID: ${MANAGER_CHAT_ID:-}
     restart: unless-stopped
     depends_on:
       db: { condition: service_healthy }

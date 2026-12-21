@@ -1,23 +1,25 @@
 import re
 from datetime import timedelta
-from typing import Annotated
 
-from fastapi import Depends, FastAPI, HTTPException, Request, Response
+from fastapi import FastAPI, HTTPException, Request, Response
 from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 from sqlalchemy import text
 
-from app import admin, agent, identity, tools
+from app import admin, agent, control, identity, live, tools
+from app.auth import client_ip
 from app.db import session
 from app.llm import spent_today
 from app.ratelimit import hit
 from app.settings import ROOT, get_settings
 
-app = FastAPI(title="BlueWhite Sales Agent")
+app = FastAPI(title="BlueWhite Sales Agent", lifespan=live.lifespan)
 WEB = ROOT / "web"
 SID = re.compile(r"^[A-Za-z0-9_-]{16,64}$")
 app.include_router(admin.router)
+app.include_router(admin.staff)
+app.include_router(live.router)
 app.mount("/static", StaticFiles(directory=ROOT / "design"), name="static")
 
 
@@ -27,7 +29,7 @@ def health():
     with session() as db:
         db.execute(text("select 1"))
     return {"ok": True, "integrations": st.integrations_mode, "spent_today_usd": round(spent_today(), 4),
-            "daily_limit_usd": st.llm_daily_spend_limit_usd, "paused": st.agent_paused}
+            "daily_limit_usd": st.llm_daily_spend_limit_usd, "paused": control.paused()}
 
 
 # ---------------------------------------------------------------- веб-виджет
@@ -43,22 +45,12 @@ def _sid(v: str) -> str:
     return v
 
 
-def _ip(req: Request) -> str | None:
-    # за Caddy реальный адрес в X-Forwarded-For; доверяем заголовку только от локального прокси
-    host = req.client.host if req.client else None
-    if host in ("127.0.0.1", "::1") or (host or "").startswith("172."):
-        fwd = req.headers.get("x-forwarded-for")
-        if fwd:
-            return fwd.split(",")[0].strip()
-    return host
-
-
 @app.post("/api/chat")
 def chat(body: ChatIn, req: Request, resp: Response):
-    r = agent.handle("web", _sid(body.session_id), body.text, ip=_ip(req))
+    r = agent.handle("web", _sid(body.session_id), body.text, ip=client_ip(req))
     resp.headers["X-Request-ID"] = r.request_id or ""
     return {"reply": r.text, "lang": r.lang, "sources": r.sources, "request_id": r.request_id,
-            "slots": r.slots, "meeting": r.meeting}
+            "slots": r.slots, "meeting": r.meeting, "ids": r.message_ids}
 
 
 class HandoffIn(BaseModel):
@@ -88,7 +80,9 @@ def history(session_id: str):
         lead = identity.find_lead(db, "web", _sid(session_id))
         if not lead:
             return {"messages": []}
-        return {"messages": [{"direction": m.direction, "channel": m.channel, "text": m.text,
+        return {"messages": [{"id": m.id, "by": "manager" if (m.meta or {}).get("route") == "manager" else "agent",
+                              "greeting": (m.meta or {}).get("route") == "template:greeting",
+                              "direction": m.direction, "channel": m.channel, "text": m.text,
                               "at": m.created_at.isoformat(), "slots": (m.meta or {}).get("slots") or [],
                               "meeting": (m.meta or {}).get("meeting")}
                              for m in identity.thread(db, lead.id, last=50)
@@ -102,7 +96,7 @@ def widget_js():
 
 
 @app.get("/console")
-def console(_: Annotated[str, Depends(admin.require_manager)]):
+def console():  # сама страница без данных; данные отдаёт /api/admin по роли
     return FileResponse(WEB / "console.html", headers={"X-Robots-Tag": "noindex", "Cache-Control": "no-cache"})
 
 

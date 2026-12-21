@@ -237,7 +237,7 @@ def test_admin_calendar_shows_booked_meeting_and_free_time(_cal):
     meetings.offer(lid)
     meetings.book(lid, "1")
     at = datetime.fromisoformat(facts(lid)["meeting_at"])
-    d = TestClient(app).get("/api/admin/calendar", params={"start": at.date().isoformat()}).json()
+    d = TestClient(app, headers={"X-BW-Panel": "1"}).get("/api/admin/calendar", params={"start": at.date().isoformat()}).json()
     m = next(x for x in d["meetings"] if x["lead_id"] == lid)
     assert m["who"] == "Pumps" and m["time"] == at.astimezone(RIGA).strftime("%H:%M")
     assert m["time"] not in d["free"].get(m["day"], [])          # занятое время не показано свободным
@@ -253,7 +253,7 @@ def test_admin_crm_pipeline_columns(_cal):
     lead(ext="sess-meet-crm-0000002", company="ColdCo", score=10)
     lead(ext="sess-meet-crm-0000003", company="Spam", score=0, lead_type="vendor_spam")
     crm.sync_lead(hot)
-    d = TestClient(app).get("/api/admin/crm").json()
+    d = TestClient(app, headers={"X-BW-Panel": "1"}).get("/api/admin/crm").json()
     cols = {c["key"]: c["deals"] for c in d["columns"]}
     deal = next(x for x in cols["qualifiedtobuy"] if x["lead_id"] == hot)
     assert deal["amount"] == "2000" and deal["priority"] == "high" and deal["contact"]["email"] == "a@hot.example"
@@ -270,5 +270,5 @@ def test_widget_history_keeps_slot_buttons_and_meeting_card(_cal):
     lid = lead(ext="sess-meet-hist-000001")
     _save_reply(lid, "web", Reply("Выберите время ниже", lid, slots=[{"id": "1", "label": "вт, 22 дек, 14:00"}]))
     _save_reply(lid, "web", Reply("Готово", lid, meeting={"label": "вт, 22 дек, 14:00", "url": None}))
-    msgs = TestClient(app).get("/api/history", params={"session_id": "sess-meet-hist-000001"}).json()["messages"]
+    msgs = TestClient(app, headers={"X-BW-Panel": "1"}).get("/api/history", params={"session_id": "sess-meet-hist-000001"}).json()["messages"]
     assert msgs[-2]["slots"][0]["label"] == "вт, 22 дек, 14:00" and msgs[-1]["meeting"]["label"]

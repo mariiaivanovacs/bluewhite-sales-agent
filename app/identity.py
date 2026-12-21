@@ -127,8 +127,14 @@ def merge(db: Session, keep_id: int, drop_id: int, reason: str) -> Lead:
     with span("identity", "merge", lead_id=keep.id, dropped=drop.id, reason=reason):
         db.execute(update(Message).where(Message.lead_id == drop.id).values(lead_id=keep.id))
         db.execute(update(ChannelLink).where(ChannelLink.lead_id == drop.id).values(lead_id=keep.id))
-        from app.models import Proposal
+        from app.models import EmailMessage, Proposal
+        db.execute(update(EmailMessage).where(EmailMessage.lead_id == drop.id).values(lead_id=keep.id))
         db.execute(update(Proposal).where(Proposal.lead_id == drop.id).values(lead_id=keep.id))
+        open_ids = db.scalars(select(Proposal.id).where(Proposal.lead_id == keep.id,
+                                                        Proposal.status.in_(("pending", "failed")))
+                              .order_by(Proposal.id.desc())).all()
+        if len(open_ids) > 1:  # открытое предложение у лида всегда одно: оставляем новое
+            db.execute(update(Proposal).where(Proposal.id.in_(open_ids[1:])).values(status="replaced"))
         keep_keys = set(db.scalars(select(LeadFact.key).where(LeadFact.lead_id == keep.id)))
         for fact in db.scalars(select(LeadFact).where(LeadFact.lead_id == drop.id)).all():
             if fact.key in keep_keys:
@@ -146,6 +152,7 @@ def merge(db: Session, keep_id: int, drop_id: int, reason: str) -> Lead:
             keep.possible_duplicate_of = None
         keep.name = keep.name or drop.name
         keep.language = keep.language or drop.language
+        keep.paused_at = keep.paused_at or drop.paused_at
         drop.status, drop.merged_into, drop.possible_duplicate_of = "merged", keep.id, None
         db.flush()
     return keep
