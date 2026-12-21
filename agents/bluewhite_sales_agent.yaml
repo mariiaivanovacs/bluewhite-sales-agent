@@ -91,12 +91,13 @@ agent_definition:
 knowledge_infrastructure:
   vector_store_provider: "pgvector"
   namespace: "bluewhite_public_site_v1"     # только публичные страницы, цены, кейсы, FAQ агентства
-  extra_namespace: "bluewhite_manager_docs_v1"   # файлы менеджера; цены из них видны только после подтверждения
-  sources: ["bluewhiteagency.com/ru", "bluewhiteagency.com/en", "docs/faq_curated.md"]
+  extra_namespace: "bluewhite_manager_docs_v1"   # документы агентства (kb/bluewhite) и файлы менеджера; цены из них видны только после подтверждения
+  sources: ["bluewhiteagency.com/ru", "bluewhiteagency.com/en", "docs/faq_curated.md", "kb/bluewhite"]
+  formats: [pdf, docx, xlsx, pptx, odt, ods, odp, rtf, csv, tsv, html, md, txt]   # app/kb_formats.py; до 10 МБ, сканы и старые doc/xls/ppt не принимаем
   chunking: { size_tokens: 400, overlap_tokens: 60 }
   retrieval_config: { top_k: 5, similarity_threshold: 0.38, faq_boost: 0.05 }  # порог подобран на text-embedding-3-small: docs/kb_calibration.md
   answer_policy: "цена только своей услуги (config/prices.yaml) или из подтверждённого документа, иначе handoff_to_manager"
-  refresh: "вручную по команде (scripts/kb_ingest.py)"
+  refresh: "вручную по команде (scripts/kb_ingest.py), документы: scripts/kb_load_docs.py или панель"
 
 # Layer 5: Integration Layer (MCP / Tools)
 integration_layer:

@@ -3,6 +3,7 @@
 #   deploy/stand.sh init     создать случайные внутренние секреты, которых ещё нет (на экран не выводятся)
 #   deploy/stand.sh up       собрать и запустить
 #   deploy/stand.sh kb       загрузить базу знаний со стандартного ввода, если она пустая
+#   deploy/stand.sh docs     загрузить документы агентства из kb/bluewhite, которых ещё нет
 #   deploy/stand.sh n8n      поставить сценарии n8n
 #   deploy/stand.sh check    состояние и ошибки
 #   deploy/stand.sh stop     выключить, данные остаются
@@ -37,6 +38,7 @@ kb)
   q --single-transaction >/dev/null
   echo "Загружено кусков: $(q -c 'select count(*) from kb_chunks' </dev/null)"
   ;;
+docs) docker compose exec -T api uv run --no-sync python scripts/kb_load_docs.py </dev/null ;;
 n8n) sh scripts/setup_n8n.sh ;;
 check)
   docker compose ps --format 'table {{.Service}}\t{{.Status}}\t{{.Ports}}'
@@ -51,5 +53,5 @@ expire)
     [ -z "$(docker compose ps -q)" ] || { docker compose stop; echo "$(date -Iseconds) стенд выключен, срок $until"; }
   fi
   ;;
-*) sed -n '2,9p' "$0"; exit 2 ;;
+*) sed -n '2,10p' "$0"; exit 2 ;;
 esac

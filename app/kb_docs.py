@@ -1,77 +1,18 @@
 """База знаний от менеджера: файл или ссылка -> текст -> куски в поиске. Случаи 16-24 в docs/panel_roles.md."""
 
 import hashlib
-import io
 import re
-import zipfile
 from urllib.parse import urljoin, urlsplit
-from xml.etree import ElementTree
 
 import httpx
-from pypdf import PdfReader
 from sqlalchemy import delete, func, select
 
 from app import guards, kb, net
 from app.db import session
 from app.embeddings import Embedder, get_embedder
+from app.kb_formats import FORMATS, MAX_BYTES, MAX_CHARS, KbDenied, refuse, to_text
 from app.models import KbChunk, KbDocument
 from app.trace import span
-
-MAX_BYTES, MAX_CHARS, MAX_PAGES = 10_000_000, 300_000, 300
-FORMATS = ("pdf", "docx", "md", "txt")
-_W = "{http://schemas.openxmlformats.org/wordprocessingml/2006/main}"
-
-
-class KbDenied(Exception):
-    """Документ не принят; текст ошибки показываем менеджеру."""
-
-
-# ---------------------------------------------------------------- файл -> текст
-
-def _pdf(data: bytes) -> str:
-    try:
-        r = PdfReader(io.BytesIO(data))
-        if r.is_encrypted:
-            raise KbDenied("This PDF is password-protected. Save it without a password and try again.")
-        if len(r.pages) > MAX_PAGES:
-            raise KbDenied(f"This PDF has more than {MAX_PAGES} pages. Split it and upload the parts.")
-        text = "\n".join(p.extract_text() or "" for p in r.pages)
-    except KbDenied:
-        raise
-    except Exception as e:  # битый файл: библиотека бросает разные ошибки
-        raise KbDenied("Could not read this PDF. The file may be damaged.") from e
-    if not text.strip():
-        raise KbDenied("There is no text in this PDF, it looks like a scan. Upload a version with real text.")
-    return text
-
-
-def _docx(data: bytes) -> str:
-    try:
-        with zipfile.ZipFile(io.BytesIO(data)) as z:
-            if z.getinfo("word/document.xml").file_size > 5 * MAX_BYTES:
-                raise KbDenied("This document is too large.")
-            root = ElementTree.fromstring(z.read("word/document.xml"))
-    except (zipfile.BadZipFile, KeyError, ElementTree.ParseError) as e:
-        raise KbDenied("Could not read this DOCX. The file may be damaged.") from e
-    return "\n".join("".join(t.text or "" for t in p.iter(f"{_W}t")) for p in root.iter(f"{_W}p"))
-
-
-def _plain(data: bytes) -> str:
-    if b"\x00" in data:
-        raise KbDenied("This is not a text file.")
-    for enc in ("utf-8-sig", "cp1251"):
-        try:
-            return data.decode(enc)
-        except UnicodeDecodeError:
-            continue
-    raise KbDenied("Could not read this text file. Save it as UTF-8 and try again.")
-
-
-def to_text(fmt: str, data: bytes) -> str:
-    if len(data) > MAX_BYTES:
-        raise KbDenied("The file is larger than 10 MB.")
-    return {"pdf": _pdf, "docx": _docx}.get(fmt, _plain)(data)
-
 
 # ---------------------------------------------------------------- ссылка -> текст
 
@@ -83,6 +24,18 @@ def _public(host: str | None) -> None:
         raise KbDenied("This address was not found.") from e
     except net.NotPublic as e:
         raise KbDenied("Only public websites can be added.") from e
+
+
+def _kind(ctype: str, path: str) -> str | None:
+    """Вид документа по ответу сайта, а если он общий («файл»), то по расширению в адресе."""
+    ext = path.rsplit(".", 1)[-1].lower()
+    for mark, fmt in (("html", "html"), ("pdf", "pdf"), ("wordprocessingml", "docx"), ("spreadsheetml", "xlsx"),
+                      ("presentationml", "pptx"), ("csv", "csv"), ("rtf", "rtf")):
+        if mark in ctype:
+            return fmt
+    if "text/" in ctype or "octet-stream" in ctype or "zip" in ctype or "opendocument" in ctype:
+        return ext if ext in FORMATS else "txt" if "text/" in ctype else None
+    return None
 
 
 def fetch(url: str) -> tuple[str, bytes]:
@@ -102,9 +55,9 @@ def fetch(url: str) -> tuple[str, bytes]:
                     if r.status_code != 200:
                         raise KbDenied(f"The website answered with error {r.status_code}.")
                     ctype = r.headers.get("content-type", "").lower()
-                    fmt = "pdf" if "pdf" in ctype else "html" if "html" in ctype else "txt" if "text/" in ctype else None
+                    fmt = _kind(ctype, u.path)
                     if not fmt:
-                        raise KbDenied("This link is not a web page, text or PDF.")
+                        raise KbDenied("This link is not a web page or a document the agent can read.")
                     data = b""
                     for part in r.iter_bytes():
                         data += part
@@ -123,7 +76,9 @@ def _html(data: bytes, url: str) -> tuple[str, str]:
 
     from app.kb_crawl import extract
     soup = BeautifulSoup(data, "html.parser")
-    if not soup.body:
+    if not soup.body:   # сохранённый кусок страницы без <body>
+        soup = BeautifulSoup(b"<body>" + data + b"</body>", "html.parser")
+    if not soup.body.get_text(strip=True):
         raise KbDenied("There is no text on this page.")
     page = extract(str(soup), url)
     return page["title"] or url, page["text"]
@@ -147,7 +102,7 @@ def add(source: str, title: str, fmt: str, text: str, embedder: Embedder | None 
     if len(text) > MAX_CHARS:
         raise KbDenied("The document is too long (over 300,000 characters). Split it and upload the parts.")
     lang = guards.detect_lang(text[:3000])
-    url = source if fmt == "html" or source.startswith("http") else ""
+    url = source if source.startswith("http") else ""
     chunks = list({c["content_hash"]: c for c in kb.chunk_page(
         {"url": url, "lang": lang, "kind": "doc", "title": title, "text": text})}.values())
     if not chunks:
@@ -174,16 +129,22 @@ def add_file(name: str, data: bytes, embedder: Embedder | None = None) -> dict:
     name = re.split(r"[\\/]", guards.normalize(name))[-1].strip()[:300]
     fmt = name.rsplit(".", 1)[-1].lower() if "." in name else ""
     if fmt not in FORMATS:
-        raise KbDenied("Supported files: PDF, DOCX, MD, TXT.")
+        raise refuse(fmt)
     if not data:
         raise KbDenied("The file is empty.")
-    return add(name, name.rsplit(".", 1)[0] or name, fmt, to_text(fmt, data), embedder)
+    title = name.rsplit(".", 1)[0] or name
+    if fmt in ("html", "htm"):
+        if len(data) > MAX_BYTES:
+            raise KbDenied("The file is larger than 10 MB.")
+        found, text = _html(data, "")
+        return add(name, (found or title)[:300], "html", text, embedder)
+    return add(name, title, fmt, to_text(fmt, data), embedder)
 
 
 def add_url(url: str, embedder: Embedder | None = None) -> dict:
     url = url.strip().split("#")[0]
     fmt, data = fetch(url)
-    title, text = _html(data, url) if fmt == "html" else (url.rstrip("/").rsplit("/", 1)[-1] or url, to_text(fmt, data))
+    title, text = _html(data, url) if fmt in ("html", "htm") else (url.rstrip("/").rsplit("/", 1)[-1] or url, to_text(fmt, data))
     return add(url[:500], title[:300], fmt, text, embedder)
 
 

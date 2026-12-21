@@ -18,7 +18,7 @@
 2. На сервере `deploy/stand.sh init`: создаёт внутренние секреты, на экран не выводит.
 3. Владелец сам кладёт `OPENAI_API_KEY`, `TELEGRAM_BOT_TOKEN`, `MANAGER_BOT_TOKEN`, `ADMIN_PASSWORD`, `MANAGER_PASSWORD`. Без любого из них стенд не запустится.
 4. Остановить ботов на локальном компьютере: один токен Telegram не может опрашиваться из двух мест.
-5. `deploy/stand.sh up`, затем база знаний (`pg_dump --data-only -t kb_chunks` в `deploy/stand.sh kb`), затем `deploy/stand.sh n8n`.
+5. `deploy/stand.sh up`, затем база знаний (`pg_dump --data-only -t kb_chunks` в `deploy/stand.sh kb`), документы агентства (`deploy/stand.sh docs`), затем `deploy/stand.sh n8n`.
 6. `sudo deploy/site.sh <домен> <логин>`: пароль вводится скрыто.
 7. `deploy/stand.sh check`.
 8. Cron раз в час: `deploy/stand.sh expire`. После даты `STAND_UNTIL` стенд выключится, данные останутся.

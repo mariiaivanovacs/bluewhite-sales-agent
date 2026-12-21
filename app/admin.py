@@ -14,7 +14,22 @@ from sqlalchemy import delete, desc, func, select
 from sqlalchemy import text as sql
 from sqlalchemy.dialects.postgresql import distinct_on
 
-from app import activity, auth, autopilot, control, crm, deals, guards, identity, kb, kb_docs, outbound, scoring, tools
+from app import (
+    activity,
+    auth,
+    autopilot,
+    control,
+    crm,
+    deals,
+    guards,
+    identity,
+    kb,
+    kb_docs,
+    outbound,
+    scoring,
+    stats,
+    tools,
+)
 from app.auth import panel_request, require_admin, require_manager
 from app.db import session
 from app.llm import BudgetExceeded
@@ -654,6 +669,13 @@ def autopilot_state():
             "paused": control.paused(), "telegram": get_settings().messenger_mode == "telegram",
             "digest_at": digest.next_at(now).isoformat(), "demo_at": simulator.next_slot(now).isoformat(),
             "demo_running": bool(simulator.running(now)), "planned": plan, "feed": activity.feed(now)}
+
+
+@staff.get("/stats")
+def stats_state(days: int = 7):
+    if days not in stats.PERIODS:
+        raise HTTPException(422, "days must be 7 or 30")
+    return stats.stats(datetime.now(UTC), days)
 
 
 class SwitchIn(BaseModel):

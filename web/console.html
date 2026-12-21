@@ -14,8 +14,9 @@
   .topbar { flex: none; height: 60px; padding: 0 var(--bw-s5); position: relative; }
   .page { flex: 1; min-height: 0; width: 100%; max-width: none; padding: var(--bw-s4) var(--bw-s5); display: flex; flex-direction: column; }
   .view { flex: 1; min-height: 0; display: flex; flex-direction: column; }
-  #view-calendar, #view-crm, #view-kb { overflow-y: auto; }
-  #view-calendar, #view-kb, #view-crm, #view-mail { max-width: 1440px; width: 100%; margin: 0 auto; }
+  #view-calendar, #view-crm, #view-kb, #view-autopilot { overflow-y: auto; }
+  #view-autopilot > * { flex: none; }
+  #view-calendar, #view-kb, #view-crm, #view-mail, #view-autopilot { max-width: 1440px; width: 100%; margin: 0 auto; }
   .foot { flex: none; display: flex; align-items: center; justify-content: space-between; gap: var(--bw-s3); padding: var(--bw-s1) var(--bw-s5); border-top: 1px solid #E3EDF5; background: #fff; }
   .foot .demo-note { padding: 2px 10px; }
   .live { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; font-weight: 500; color: var(--bw-muted); white-space: nowrap; }
@@ -37,7 +38,9 @@
   .side-h { padding: var(--bw-s3) var(--bw-s4); border-bottom: 1px solid #E3EDF5; display: grid; gap: var(--bw-s2); }
   .side-h .top { display: flex; gap: var(--bw-s2); }
   .field { font: 14px var(--bw-font); color: var(--bw-navy-900); border: 1px solid #C9DCEA; border-radius: 10px; padding: 8px 11px; background: #fff; min-width: 0; }
-  .side-h input { flex: 1; }
+  select.field { appearance: none; -webkit-appearance: none; padding-right: 32px; cursor: pointer; text-overflow: ellipsis; background: #fff url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='%23456580' stroke-width='1.75' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m4 6.25 4 4 4-4'/%3E%3C/svg%3E") no-repeat right 10px center / 16px; }
+  select.field:hover { border-color: var(--bw-blue-700); }
+  .side-h input { flex: 1; } .side-h select { flex: none; }
   .filters { display: flex; gap: 4px; overflow-x: auto; scrollbar-width: none; margin: 0 -4px; padding: 2px 4px; }
   .filters button { flex: none; height: 30px; border: 0; background: transparent; border-radius: var(--bw-r-pill); padding: 0 10px; font: 500 12.5px var(--bw-font); color: var(--bw-muted); cursor: pointer; }
   .filters button:hover { background: var(--bw-blue-50); }
@@ -98,7 +101,14 @@
   .next b { display: block; font-size: 12px; font-weight: 600; color: var(--bw-muted); }
   .btns { display: flex; flex-wrap: wrap; gap: 8px; margin: 0 0 var(--bw-s2); }
   .lks { display: flex; gap: 14px; }
-  .info summary { cursor: pointer; font-weight: 600; color: var(--bw-navy-900); }
+  .info summary { display: flex; align-items: center; gap: 6px; min-height: 28px; border-radius: 8px; cursor: pointer; font-weight: 600; color: var(--bw-navy-900); list-style: none; }
+  .info summary::-webkit-details-marker { display: none; }
+  .info summary .i { width: 16px; height: 16px; flex: none; color: var(--bw-muted); transform: rotate(-90deg); transition: transform .15s; }
+  .info details[open] > summary .i { transform: none; }
+  .info summary:hover, .info summary:hover .i { color: var(--bw-blue-700); }
+  .cp { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 0 8px; align-items: start; }
+  .cp > .ib { margin-top: 0; }
+  @media (prefers-reduced-motion: reduce) { .info summary .i { transition: none; } }
   .info details ul { margin-top: var(--bw-s2); }
   .fgrid { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
   .fgrid label, .fcol label.f { display: grid; gap: 4px; font-size: 12.5px; color: var(--bw-muted); }
@@ -187,23 +197,40 @@
   .note { font-size: 12px; color: var(--bw-muted); margin: 0; }
   .result { font-size: 13px; }
 
-  /* Calendar */
+  /* Calendar: белое = свободно, серое = занято, синее = звонок. Блоки слиты по времени, а не по клеткам */
   .cal-wrap { display: grid; grid-template-columns: minmax(0, 1fr) 280px; gap: 18px; align-items: start; }
-  .cal { display: grid; grid-template-columns: 54px repeat(5, minmax(0, 1fr)); font-size: 12px; }
-  .cal .hd { position: sticky; top: 0; background: #fff; padding: 10px 6px; font-weight: 700; text-align: center; border-bottom: 1px solid var(--bw-line); color: var(--bw-navy-900); }
-  .cal .hd small { display: block; font-weight: 500; color: var(--bw-muted); }
-  .cal .hd.today { color: var(--bw-blue-700); box-shadow: inset 0 -3px 0 var(--bw-blue-700); }
-  .cal .tm { padding: 0 6px; height: 30px; line-height: 30px; text-align: right; color: var(--bw-muted); font-variant-numeric: tabular-nums; border-top: 1px solid #F0F5F9; }
-  .cal .c { height: 30px; border-top: 1px solid #F0F5F9; border-left: 1px solid #F0F5F9; padding: 2px; }
-  .cal .c.free { background: #E9F7EF; box-shadow: inset 3px 0 0 #8FD1A8; }
-  .cal .c.busy { background: repeating-linear-gradient(135deg, #EEF1F4 0 5px, #F7F8FA 5px 10px); }
-  .cal .c.past { opacity: .45; }
-  .cal .ev { display: block; height: 100%; border-radius: 6px; background: var(--bw-navy-800); color: #fff; padding: 0 6px; line-height: 26px; font-weight: 600; text-decoration: none; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
-  .cal .ev:hover, .cal .ev:focus-visible { background: var(--bw-blue-700); outline: none; }
-  .legend { display: flex; gap: 14px; flex-wrap: wrap; font-size: 12px; color: var(--bw-muted); padding: 10px 14px; border-top: 1px solid var(--bw-line); }
-  .legend i { display: inline-block; width: 12px; height: 12px; border-radius: 3px; vertical-align: -2px; margin-right: 5px; border: 1px solid var(--bw-line); }
+  .cal-side { display: grid; gap: 18px; }
+  .cal { --h: 60px; display: grid; grid-template-columns: 56px repeat(5, minmax(0, 1fr)); font-size: 12px; padding: 0 0 12px; }
+  .cal .hd { padding: 12px 8px 10px; text-align: center; border-bottom: 1px solid var(--bw-line); color: var(--bw-muted); }
+  .cal .hd b { display: flex; justify-content: center; align-items: center; gap: 6px; font-size: 13px; font-weight: 600; color: var(--bw-navy-900); }
+  .cal .hd b span { min-width: 26px; height: 26px; line-height: 26px; border-radius: 13px; font-size: 15px; font-variant-numeric: tabular-nums; }
+  .cal .hd.today b span { background: var(--bw-blue-700); color: #fff; }
+  .cal .hd.gone b { color: var(--bw-muted); }
+  .cal .hd small { display: block; margin-top: 3px; font-size: 12px; }
+  .cal .hrs { position: relative; margin-top: 10px; color: var(--bw-muted); font-variant-numeric: tabular-nums; }
+  .cal .hrs span { position: absolute; right: 8px; transform: translateY(-50%); }
+  .cal .day { position: relative; margin-top: 10px; border-left: 1px solid var(--bw-line); background: repeating-linear-gradient(#E6EEF5 0 1px, transparent 1px var(--h)); }
+  .cal .day:last-child { border-right: 1px solid var(--bw-line); }
+  .cal .day > * { position: absolute; left: 0; right: 0; box-sizing: border-box; }
+  .cal .gone-t { background: rgb(238 242 246 / .75); }
+  .cal .busy { left: 3px; right: 3px; margin: 2px 0; padding: 5px 8px; border-radius: 8px; background: #E9EEF3; color: #526A7D; overflow: hidden; }
+  .cal .busy.s { padding: 0 8px; display: flex; align-items: center; }
+  .cal .ev { margin: 2px 0; padding: 0 8px; border-radius: 8px; background: var(--bw-navy-800); color: #fff; font-weight: 600; text-decoration: none; display: flex; align-items: center; gap: 6px; overflow: hidden; white-space: nowrap; }
+  .cal .ev span:last-child { overflow: hidden; text-overflow: ellipsis; }
+  .cal .ev time { font-weight: 500; opacity: .85; font-variant-numeric: tabular-nums; }
+  .cal .ev.past { background: #5B7285; }
+  .cal .ev:hover { background: var(--bw-blue-700); }
+  .cal .ev:focus-visible { outline: 2px solid var(--bw-blue-700); outline-offset: 2px; }
+  .cal .now { height: 0; border-top: 2px solid #D0342C; z-index: 2; }
+  .cal .now::before { content: ""; position: absolute; left: -5px; top: -6px; width: 10px; height: 10px; border-radius: 50%; background: #D0342C; }
+  .legend { display: flex; gap: 6px 16px; flex-wrap: wrap; font-size: 12px; color: var(--bw-muted); padding: 10px 14px; border-top: 1px solid var(--bw-line); }
+  .legend i { display: inline-block; width: 12px; height: 12px; border-radius: 4px; vertical-align: -2px; margin-right: 6px; border: 1px solid #C9DCEA; box-sizing: border-box; }
+  .fr { list-style: none; margin: 0; padding: 6px 18px 10px; font-size: 13px; }
+  .fr li { display: grid; grid-template-columns: 58px minmax(0, 1fr) auto; gap: 8px; align-items: start; padding: 6px 0; font-variant-numeric: tabular-nums; }
+  .fr li > span:first-child { color: var(--bw-muted); }
+  .panel-h .ib { margin: -6px -4px -6px auto; }
   .up { list-style: none; margin: 0; padding: 6px 0; }
-  .up li { padding: 10px 14px; border-top: 1px solid var(--bw-line); font-size: 13px; }
+  .up li { padding: 10px 18px; border-top: 1px solid var(--bw-line); font-size: 13px; }
   .up li:first-child { border-top: 0; }
   .up b { display: block; }
   .up a, .done h3 a { display: inline-flex; align-items: center; min-height: 32px; }
@@ -260,6 +287,7 @@
   .cal-days section { padding: 12px 14px; border-top: 1px solid var(--bw-line); font-size: 13px; } .cal-days section:first-child { border-top: 0; }
   .cal-days h3 { font-size: 14px; margin: 0 0 6px; } .cal-days .today h3 { color: var(--bw-blue-700); }
   .cal-days .ev { display: flex; align-items: center; gap: 10px; min-height: 44px; margin-bottom: 6px; padding: 6px 12px; box-sizing: border-box; border-radius: 10px; background: var(--bw-navy-800); color: #fff; font-weight: 600; text-decoration: none; overflow-wrap: anywhere; }
+  .cal-days .ev span:first-child { flex: none; }
   .cal-days .past .ev, .cal-days .ev.past { background: #5B7285; }
   .cal-days p { margin: 0; color: var(--bw-muted); line-height: 1.5; }
   @media (max-width: 760px) {
@@ -335,6 +363,46 @@
   .sw::after { content: ""; position: absolute; top: 3px; left: 3px; width: 20px; height: 20px; border-radius: 50%; background: #fff; transition: transform .15s; }
   .sw[aria-checked="true"] { background: var(--bw-blue-700); } .sw[aria-checked="true"]::after { transform: translateX(18px); }
   .sw:disabled { opacity: .5; cursor: not-allowed; }
+  /* статистика вверху Autopilot (app/stats.py) */
+  .st { display: grid; gap: 18px; margin-bottom: 18px; }
+  .seg { display: inline-flex; gap: 2px; padding: 3px; border-radius: var(--bw-r-pill); background: #E9F1F7; }
+  .seg button { height: 30px; padding: 0 13px; border: 0; border-radius: var(--bw-r-pill); background: none; font: 500 12.5px var(--bw-font); color: var(--bw-navy-900); cursor: pointer; }
+  .seg button[aria-pressed="true"] { background: #fff; font-weight: 600; box-shadow: 0 1px 3px rgba(8,40,69,.16); }
+  .seg button:focus-visible { box-shadow: var(--bw-focus); outline: none; }
+  .tiles { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); }
+  .tile { padding: 16px 20px; border-left: 1px solid var(--bw-line); min-width: 0; } .tile:first-child { border-left: 0; }
+  .tile h3 { margin: 0; font-size: 13px; font-weight: 500; letter-spacing: 0; line-height: 1.4; color: var(--bw-muted); }
+  .tile strong { display: block; margin: 4px 0 2px; font-size: 30px; font-weight: 500; letter-spacing: -.04em; line-height: 1.15; }
+  .tile strong small { font-size: 14px; letter-spacing: 0; color: var(--bw-muted); }
+  .tile p { margin: 0; font-size: 12.5px; line-height: 1.45; color: var(--bw-muted); }
+  .meter { height: 6px; margin: 8px 0 7px; border-radius: 3px; background: #DCEAF4; overflow: hidden; }
+  .meter i { display: block; height: 100%; border-radius: 3px; background: var(--bw-blue-600); } .meter.full i { background: var(--bw-danger, #A3281F); }
+  .st-flag { font-weight: 600; color: #7A5300; } .st-flag.bad { color: var(--bw-danger, #A3281F); }
+  .st-flag .i, .att .i { width: 14px; height: 14px; vertical-align: -2px; }
+  .path { display: flex; flex-wrap: wrap; gap: 6px 10px; align-items: baseline; padding: 12px 20px; border-top: 1px solid var(--bw-line); font-size: 13px; color: var(--bw-muted); }
+  .path b { font-size: 15px; font-weight: 600; color: var(--bw-navy-900); } .path .end { margin-left: auto; }
+  .st2 { display: grid; grid-template-columns: minmax(0, 1fr) 340px; gap: 18px; align-items: start; }
+  .plot { position: relative; padding: 18px 20px 12px; } .plot svg { display: block; height: 210px; overflow: visible; }
+  .plot text { font: 11.5px var(--bw-font); fill: var(--bw-muted); }
+  .plot .bar { fill: var(--bw-blue-600); } .plot .hit { fill: transparent; outline: none; }
+  .plot g:hover .bar, .plot g:focus-within .bar { fill: var(--bw-navy-700); } .plot .hit:focus-visible { stroke: var(--bw-blue-700); stroke-width: 2; }
+  .tip { position: absolute; pointer-events: none; padding: 8px 11px; border-radius: 10px; background: var(--bw-navy-800); color: #fff; font-size: 12px; line-height: 1.45; white-space: nowrap; transform: translate(-50%, -100%); }
+  .tip b { display: block; font-size: 14px; }
+  .scale { margin: 0; padding: 12px 20px; border-top: 1px solid var(--bw-line); font-size: 13px; line-height: 1.5; color: var(--bw-muted); } .scale b { font-weight: 600; color: var(--bw-navy-900); }
+  .byday { border-top: 1px solid var(--bw-line); font-size: 13px; }
+  .byday summary { display: flex; align-items: center; gap: 7px; min-height: 44px; padding: 0 20px; cursor: pointer; font-weight: 500; color: var(--bw-blue-700); list-style: none; }
+  .byday summary::-webkit-details-marker { display: none; }
+  .byday summary .i { width: 16px; height: 16px; transform: rotate(-90deg); transition: transform .15s; } .byday[open] summary .i { transform: none; }
+  .byday > div { max-height: 260px; overflow: auto; } .byday p { margin: 0; padding: 0 20px 10px; color: var(--bw-muted); }
+  .byday th, .byday td { padding: 8px 20px; font-size: 13px; } .byday .n { text-align: right; font-variant-numeric: tabular-nums; }
+  .att { list-style: none; margin: 0; padding: 0; max-height: 420px; overflow: auto; }
+  .att li { display: grid; grid-template-columns: 16px minmax(0, 1fr) auto; gap: 2px 10px; padding: 13px 20px; border-top: 1px solid var(--bw-line); font-size: 13px; line-height: 1.45; } .att li:first-child { border-top: 0; }
+  .att .i { margin-top: 3px; color: var(--bw-danger, #A3281F); } .att .warn .i { color: #7A5300; }
+  .att b { font-weight: 600; } .att p { grid-column: 2 / -1; margin: 0; color: var(--bw-muted); } .att time { font-size: 12px; color: var(--bw-muted); }
+  .none { padding: 26px 20px; text-align: center; font-size: 13px; color: var(--bw-muted); } .none b { display: block; font-size: 14px; color: var(--bw-navy-900); }
+  @media (prefers-reduced-motion: reduce) { .byday summary .i { transition: none; } }
+  @media (max-width: 1000px) { .st2 { grid-template-columns: minmax(0, 1fr); } .tiles { grid-template-columns: 1fr 1fr; } .tile:nth-child(3) { border-left: 0; } .tile:nth-child(n+3) { border-top: 1px solid var(--bw-line); } .path .end { margin-left: 0; } }
+  @media (max-width: 760px) { .tile { padding: 14px; } .tile strong { font-size: 25px; } .seg button { height: 44px; } .att { max-height: none; } }
   @media (max-width: 1000px) { .auto { grid-template-columns: minmax(0, 1fr); } .auto > div:last-child { order: -1; } }
   .kb-form { display: flex; gap: 8px; align-items: end; }
   .kb-form label { flex: 1; min-width: 0; }
@@ -366,7 +434,7 @@
     .t-sys { overflow-wrap: anywhere; border-radius: 12px; }
     .foot { padding: 4px 12px; } .foot .demo-note { font-size: 10.5px; }
     .filters button { height: 36px; } .side-h .field { min-height: 40px; }
-    .cal, .legend { display: none; } .cal-days { display: block; }
+    .cal, .legend, #free-p { display: none; } .cal-days { display: block; }
     .up a, .done h3 a, .toolbar .bw-btn, .auto .bw-btn { min-height: 44px; }
   }
 </style>
@@ -382,7 +450,7 @@
   <symbol id="i-repeat" viewBox="0 0 24 24"><path d="m17 2 4 4-4 4M3 12v-2a4 4 0 0 1 4-4h14M7 22l-4-4 4-4M21 12v2a4 4 0 0 1-4 4H3"/></symbol>
   <symbol id="i-sun" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></symbol>
   <symbol id="i-moon" viewBox="0 0 24 24"><path d="M21 12.8A9 9 0 1 1 11.2 3 7 7 0 0 0 21 12.8z"/></symbol>
-  <symbol id="i-copy" viewBox="0 0 24 24"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15H4V5a1 1 0 0 1 1-1h10v1"/></symbol>
+  <symbol id="i-chev" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="m4 6.25 4 4 4-4"/></symbol><symbol id="i-warn" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4 2.8 20h18.4zM12 10v4M12 17v.2"/></symbol><symbol id="i-copy" viewBox="0 0 24 24"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15H4V5a1 1 0 0 1 1-1h10v1"/></symbol>
   <symbol id="i-check" viewBox="0 0 24 24"><path d="m5 12 5 5L20 7"/></symbol>
 </svg>
 <header class="topbar">
@@ -435,7 +503,10 @@
     <p class="result" id="cal-flash" role="status" style="margin:-6px 0 10px"></p>
     <div class="cal-wrap">
       <section class="panel" aria-labelledby="cal-h"><h2 id="cal-h" class="sr-only">Meetings this week</h2><div id="cal-body"><div class="skel" aria-hidden="true"><div></div><div></div><div></div></div></div></section>
-      <section class="panel" aria-labelledby="up-h"><div class="panel-h"><h2 id="up-h">Upcoming</h2></div><div id="up-body"></div></section>
+      <div class="cal-side">
+        <section class="panel" aria-labelledby="up-h"><div class="panel-h"><h2 id="up-h">Upcoming calls</h2></div><div id="up-body"></div></section>
+        <section class="panel" id="free-p" aria-labelledby="free-h" hidden><div class="panel-h"><h2 id="free-h">Free times</h2><span id="free-copy"></span></div><ul class="fr" id="free-body"></ul></section>
+      </div>
     </div>
   </div>
 
@@ -451,6 +522,21 @@
   <div class="view" id="view-autopilot" hidden>
     <h1 class="sr-only">Autopilot</h1>
     <div class="banner" id="auto-warn" role="alert" hidden></div>
+    <div class="st">
+      <section class="panel" aria-labelledby="st-h">
+        <div class="panel-h"><h2 id="st-h">Stats</h2><span class="seg" id="st-per" role="group" aria-label="Period"><button type="button" data-days="7" aria-pressed="true">7 days</button><button type="button" data-days="30" aria-pressed="false">30 days</button></span></div>
+        <div id="st-top"><div class="skel" aria-hidden="true"><div></div><div></div></div></div>
+      </section>
+      <div class="st2" id="st-more" hidden>
+        <section class="panel" aria-labelledby="sp-h">
+          <div class="panel-h"><h2 id="sp-h">AI spend by day</h2><span class="muted" id="st-sum"></span></div>
+          <div class="plot" id="st-plot"></div>
+          <p class="scale" id="st-scale"></p>
+          <details class="byday"><summary><svg class="i" aria-hidden="true"><use href="#i-chev"/></svg>Numbers by day</summary><div tabindex="0" role="region" aria-label="Numbers by day" id="st-days"></div></details>
+        </section>
+        <section class="panel" aria-labelledby="at-h"><div class="panel-h"><h2 id="at-h">Needs attention</h2><span class="muted" id="st-n"></span></div><div id="st-att"></div></section>
+      </div>
+    </div>
     <div class="auto">
       <section class="panel" aria-labelledby="auto-h"><div class="panel-h"><h2 id="auto-h">What the agent did on its own</h2><span class="muted" id="auto-tz">Last 24 hours</span></div><div id="auto-feed"><div class="skel" aria-hidden="true"><div></div><div></div><div></div></div></div></section>
       <div>
@@ -487,7 +573,7 @@
       <div style="display:grid;gap:18px">
         <section class="panel" aria-labelledby="kb-add-h"><div class="panel-h"><h2 id="kb-add-h">Add knowledge</h2></div>
           <div class="compose" style="border-top:0">
-            <div class="drop" id="kb-drop"><input type="file" id="kb-file" accept=".pdf,.docx,.md,.txt"><label for="kb-file" class="bw-btn bw-btn--outline bw-btn--sm">Choose a file</label><div class="muted">or drop it here · PDF, DOCX, MD, TXT up to 10 MB</div></div>
+            <div class="drop" id="kb-drop"><input type="file" id="kb-file" accept=".pdf,.docx,.xlsx,.pptx,.odt,.ods,.odp,.rtf,.csv,.tsv,.html,.htm,.md,.txt"><label for="kb-file" class="bw-btn bw-btn--outline bw-btn--sm">Choose a file</label><div class="muted">or drop it here, up to 10 MB<br>PDF, Word, Excel, PowerPoint, OpenDocument, RTF, CSV, HTML, MD, TXT</div></div>
             <form class="kb-form" id="kb-url"><label>Or a link to a public page<input type="url" name="url" required maxlength="500" placeholder="https://…"></label><button class="bw-btn bw-btn--solid bw-btn--sm" type="submit">Add</button></form>
             <p class="result" id="kb-msg" role="status" style="margin:0"></p>
           </div></section>
@@ -581,16 +667,16 @@
 
   // ---------------- calendar
   var calStart = null;
-  function hm(i) { var m = 9 * 60 + i * 30; return ("0" + Math.floor(m / 60)).slice(-2) + ":" + ("0" + m % 60).slice(-2); }
   function fmtDay(iso, opt) { return new Date(iso + "T12:00:00").toLocaleDateString("en-GB", opt); }
 
-  function ranges(ts) {  // ["09:00","09:30","11:00"] -> «09:00–10:00, 11:00–11:30»
-    function mins(t) { return +t.slice(0, 2) * 60 + +t.slice(3); }
-    function clock(m) { return ("0" + Math.floor(m / 60)).slice(-2) + ":" + ("0" + m % 60).slice(-2); }
+  function mins(t) { return +t.slice(0, 2) * 60 + +t.slice(3, 5); }
+  function clock(m) { return ("0" + Math.floor(m / 60)).slice(-2) + ":" + ("0" + m % 60).slice(-2); }
+  function merge(ts) {  // начала получасов в минутах -> слитые отрезки [[540, 600], [660, 690]]
     var out = [];
-    ts.map(mins).sort(function (a, b) { return a - b; }).forEach(function (m) { var l = out[out.length - 1]; if (l && l[1] === m) l[1] = m + 30; else out.push([m, m + 30]); });
-    return out.map(function (x) { return clock(x[0]) + "–" + clock(x[1]); }).join(", ");
+    ts.sort(function (a, b) { return a - b; }).forEach(function (m) { var l = out[out.length - 1]; if (l && l[1] === m) l[1] = m + 30; else out.push([m, m + 30]); });
+    return out;
   }
+  function ranges(ts) { return merge(ts.map(mins)).map(function (x) { return clock(x[0]) + "–" + clock(x[1]); }).join(", "); }  // ["09:00","09:30"] -> «09:00–10:00»
 
   function loadCal() {
     return get(API + "/calendar" + (calStart ? "?start=" + calStart : "")).then(function (d) {
@@ -598,21 +684,31 @@
       document.getElementById("wk-title").textContent = fmtDay(d.week[0], { day: "numeric", month: "short" }) + " – " + fmtDay(d.week[4], { day: "numeric", month: "short", year: "numeric" }) + " · Riga time";
       document.getElementById("cal-mode").textContent = d.mode === "n8n" ? "Live: Cal.com (" + d.event + ") via n8n" : "Demo mode: built-in calendar, not Cal.com";
       document.getElementById("cal-flash").textContent = d.error || "";
-      var now = new Date(), byKey = {};
-      d.meetings.forEach(function (m) { byKey[m.day + " " + m.time] = m; });
-      var html = '<div class="cal" role="grid" aria-label="Meetings Monday to Friday, 9:00 to 17:00 Riga time"><div class="hd" aria-hidden="true"></div>' +
-        d.week.map(function (day) { return '<div class="hd' + (day === d.today ? " today" : "") + '" role="columnheader">' + fmtDay(day, { weekday: "short" }) + "<small>" + fmtDay(day, { day: "numeric", month: "short" }) + "</small></div>"; }).join("");
-      for (var i = 0; i < 16; i++) {
-        var t = hm(i);
-        html += '<div class="tm">' + t + "</div>";
-        d.week.forEach(function (day) {
-          var m = byKey[day + " " + t], free = (d.free[day] || []).indexOf(t) >= 0;
-          var past = new Date(day + "T" + t + ":00") < now;   // приблизительно: время браузера
-          var cls = "c" + (m ? "" : free ? " free" : d.error ? "" : " busy") + (past ? " past" : "");
-          html += '<div class="' + cls + '" role="gridcell">' + (m ? '<a class="ev" href="#lead-' + m.lead_id + '" title="' + esc(m.who + " · " + m.time + (m.lead_time ? " · lead: " + m.lead_time : "")) + '">' + esc(m.time + " " + m.who + (m.demo ? " (demo)" : "")) + "</a>" : (free ? '<span class="sr-only">' + t + " free</span>" : "")) + "</div>";
-        });
-      }
-      html += '</div><div class="legend"><span><i style="background:var(--bw-navy-800)"></i>Booked by the agent (click to open the lead)</span><span><i style="background:#E9F7EF;box-shadow:inset 3px 0 0 #8FD1A8"></i>Free in the calendar</span><span><i style="background:repeating-linear-gradient(135deg,#E3E7EB 0 3px,#F7F8FA 3px 6px)"></i>Busy or not bookable</span></div>';
+      var now = new Date().toLocaleString("sv-SE", { timeZone: d.tz }), nowM = mins(now.slice(11));   // «сейчас» по Риге, а не по часам браузера
+      d.meetings.forEach(function (m) { if (d.free[m.day]) d.free[m.day] = d.free[m.day].filter(function (t) { return t !== m.time; }); });   // звонок занял время, даже если календарь ещё не обновился
+      var lo = 9, hi = 17;
+      d.meetings.forEach(function (m) { lo = Math.min(lo, Math.floor(mins(m.time) / 60)); hi = Math.max(hi, Math.ceil((mins(m.time) + 30) / 60)); });
+      function box(from, to) { return "top:calc(var(--h) * " + (from / 60 - lo) + ");height:calc(var(--h) * " + (to - from) / 60 + (arguments.length > 2 ? "" : " - 4px") + ")"; }
+      var html = '<div class="cal"><div class="hd" aria-hidden="true"></div>', cols = "";
+      d.week.forEach(function (day) {
+        var gone = day < d.today, today = day === d.today, start = gone ? hi * 60 : today ? Math.min(Math.max(nowM, lo * 60), hi * 60) : lo * 60;
+        var ms = d.meetings.filter(function (m) { return m.day === day; }), at = {}, free = (d.free[day] || []).map(mins), busy = [];
+        ms.forEach(function (m) { (at[m.time] = at[m.time] || []).push(m); });
+        for (var t = lo * 60; t < hi * 60; t += 30) if (t >= Math.max(start, 540) && t < 1020 && free.indexOf(t) < 0 && !at[clock(t)]) busy.push(t);
+        var note = [ms.length ? ms.length + (ms.length > 1 ? " calls" : " call") : "", d.error || gone || start >= hi * 60 ? "" : free.length ? free.length / 2 + " h free" : "no free time"].filter(Boolean).join(" · ");
+        html += '<div class="hd' + (today ? " today" : gone ? " gone" : "") + '"><b>' + fmtDay(day, { weekday: "short" }) + " <span>" + fmtDay(day, { day: "numeric" }) + "</span></b><small>" + (note || (gone ? "past" : "&nbsp;")) + "</small></div>";
+        cols += '<section class="day" aria-label="' + fmtDay(day, { weekday: "long", day: "numeric", month: "long" }) + '" style="height:calc(var(--h) * ' + (hi - lo) + ')">' +
+          (start > lo * 60 ? '<div class="gone-t" style="' + box(lo * 60, start, 1) + '"></div>' : "") +
+          (d.error ? "" : merge(busy).map(function (x) { return '<div class="busy' + (x[1] - x[0] < 60 ? " s" : "") + '" style="' + box(x[0], x[1]) + '" title="Busy or not bookable, ' + clock(x[0]) + "–" + clock(x[1]) + '">Busy</div>'; }).join("")) +
+          Object.keys(at).map(function (k) { return at[k].map(function (m, i) {
+            var w = 100 / at[k].length;
+            return '<a class="ev' + (m.past ? " past" : "") + '" href="#lead-' + m.lead_id + '" style="' + box(mins(k), mins(k) + 30) + ";left:calc(" + w * i + "% + 3px);width:calc(" + w + '% - 6px)" title="' + esc(m.who + " · " + m.time + " Riga" + (m.lead_time ? " · lead: " + m.lead_time : "")) + '"><time>' + esc(m.time) + "</time><span>" + esc(m.who + (m.demo ? " (demo)" : "")) + "</span></a>";
+          }).join(""); }).join("") +
+          (today && nowM > lo * 60 && nowM < hi * 60 ? '<div class="now" style="top:calc(var(--h) * ' + (nowM / 60 - lo) + ')" role="img" aria-label="Now ' + clock(nowM) + '"></div>' : "") + "</section>";
+      });
+      html += '<div class="hrs" aria-hidden="true">';
+      for (var h = lo; h <= hi; h++) html += '<span style="top:calc(var(--h) * ' + (h - lo) + ')">' + clock(h * 60) + "</span>";
+      html += "</div>" + cols + '</div><div class="legend"><span><i style="background:var(--bw-navy-800)"></i>Call, click to open the lead</span>' + (d.error ? "" : '<span><i style="background:#fff"></i>Free, the agent can offer it</span><span><i style="background:#E9EEF3"></i>Busy or not bookable</span>') + "</div>";
       html += '<div class="cal-days">' + d.week.map(function (day) {
         var ms = d.meetings.filter(function (m) { return m.day === day; }), free = ranges(d.free[day] || []), gone = day < d.today;
         return '<section class="' + (day === d.today ? "today" : gone ? "past" : "") + '"><h3>' + fmtDay(day, { weekday: "long", day: "numeric", month: "short" }) + (day === d.today ? " · today" : "") + "</h3>" +
@@ -625,10 +721,17 @@
         return "<li><b>" + esc(m.who) + "</b>" + esc(fmtDay(m.day, { weekday: "short", day: "numeric", month: "short" }) + ", " + m.time + " Riga") +
           (m.lead_time ? '<br><span class="muted">Lead: ' + esc(m.lead_time) + "</span>" : "") +
           '<br><a href="#lead-' + m.lead_id + '">Open lead</a>' + (m.url ? ' · <a href="' + esc(m.url) + '" target="_blank" rel="noopener">Video ↗</a>' : "") + "</li>";
-      }).join("") + "</ul>" : '<div class="center">No meetings booked yet. When a lead picks a time in the chat, it appears here.</div>';
-     
+      }).join("") + "</ul>" : '<div class="center">No calls booked yet. When a lead picks a time in the chat, it appears here.</div>';
+      var open = d.week.filter(function (day) { return (d.free[day] || []).length; });
+      document.getElementById("free-p").hidden = !open.length;
+      document.getElementById("free-body").innerHTML = open.map(function (day) {
+        var line = fmtDay(day, { weekday: "short", day: "numeric", month: "short" }) + ": " + ranges(d.free[day]) + " (Riga)";
+        return "<li><span>" + fmtDay(day, { weekday: "short", day: "numeric" }) + "</span><span>" + ranges(d.free[day]).split(", ").join("<br>") + "</span>" + copyBtn(line, "Free time") + "</li>";
+      }).join("");
+      document.getElementById("free-copy").innerHTML = copyBtn("Free times, Riga time:\n" + open.map(function (day) { return fmtDay(day, { weekday: "short", day: "numeric", month: "short" }) + ": " + ranges(d.free[day]); }).join("\n"), "Free times of the week");
     }).catch(function () { document.getElementById("cal-body").innerHTML = '<div class="center">Could not load the calendar. Reload the page.</div>'; });
   }
+  document.getElementById("free-p").addEventListener("click", function (e) { var b = e.target.closest("[data-act=copy]"); if (b) copied(b.dataset.v, b.dataset.what, b); });
   document.getElementById("wk-prev").addEventListener("click", function () { var x = new Date(calStart + "T12:00:00"); x.setDate(x.getDate() - 7); calStart = x.toISOString().slice(0, 10); loadCal(); });
   document.getElementById("wk-next").addEventListener("click", function () { var x = new Date(calStart + "T12:00:00"); x.setDate(x.getDate() + 7); calStart = x.toISOString().slice(0, 10); loadCal(); });
   document.getElementById("wk-now").addEventListener("click", function () { calStart = null; loadCal(); });
@@ -924,7 +1027,7 @@
   function hhmm(iso) { var d = new Date(iso); return ("0" + d.getHours()).slice(-2) + ":" + ("0" + d.getMinutes()).slice(-2); }
   // ---------------- правая панель: клиент, сделка, балл. Любое значение копируется одной кнопкой
   function copyBtn(v, what) { return '<button type="button" class="ib" data-act="copy" data-v="' + esc(v) + '" data-what="' + esc(what) + '" aria-label="Copy ' + esc(what.toLowerCase()) + '" title="Copy">' + ico("i-copy") + "</button>"; }
-  function kv(name, html, v, what) { return '<div class="kv"><span>' + esc(name) + '</span><span class="v">' + html + "</span>" + (v ? copyBtn(v, what || name) : "<span></span>") + "</div>"; }
+  function kv(name, html, v, what) { return '<div class="kv"><span>' + esc(name) + '</span><span class="v">' + html + "</span>" + copyBtn(v, what || name) + "</div>"; }
   function siteUrl(w) { return /^https?:\/\//i.test(w) ? w : /^[\w-]+(\.[\w-]+)+(:\d+)?(\/\S*)?$/.test(w) ? "https://" + w : null; }
   function openDeal(p) { return p && (p.status === "pending" || p.status === "failed"); }
   function dealValue(l) { return l.proposal && l.proposal.status !== "rejected" ? money(l.proposal) : ""; }
@@ -963,16 +1066,19 @@
       mails.map(function (e) { return kv("Email", esc(e) + "<small>✓ confirmed</small>", e); }).join("") +
       (!mails.length && f.claimed_email ? kv("Email", esc(f.claimed_email) + '<small class="warn">not confirmed</small>', f.claimed_email) : "") +
       (f.website ? kv("Website", url ? '<a href="' + esc(url) + '" target="_blank" rel="noopener noreferrer">' + esc(f.website) + " ↗</a>" : esc(f.website), f.website) : "") +
-      text("niche", "Niche") + text("market", "Market") + (f.is_b2b ? kv("B2B", esc(factVal("is_b2b", f.is_b2b))) : "") + (f.has_outbound_team ? kv("Sales team", esc(factVal("has_outbound_team", f.has_outbound_team))) : "");
+      text("niche", "Niche") + text("market", "Market") + text("is_b2b", "B2B") + text("has_outbound_team", "Sales team");
     var chans = ["web", "telegram", "email"].filter(function (x) { return l.channels[x]; }).map(function (x) { return CH[x][0]; }).join(", ");
     var value = dealValue(l);
     var hs = c.status === "ok" ? "Saved " + when(c.synced_at) + (c.deal_id ? "<small>deal " + esc(c.deal_id) + "</small>" : "") : c.status === "failed" ? '<span class="err">Not saved. ' + esc(c.error || "") + "</span>" : c.status === "pending" ? "Not sent yet" : "Not sent: " + esc(c.why || "not a qualified lead");
-    var deal = kv("Stage", esc(l.stage === "Manager" ? "Wants a manager" : l.stage)) + (value ? kv("Value", esc(value), value) : "") +
-      text("budget_eur_month", "Budget") + text("deal_size_eur", "Their deal") + (f.timeline_months ? kv("Start", esc(factVal("timeline_months", f.timeline_months))) : "") +
+    var hsText = c.status === "ok" ? "Saved " + when(c.synced_at) : c.status === "failed" ? "Not saved. " + (c.error || "") : c.status === "pending" ? "Not sent yet" : "Not sent: " + (c.why || "not a qualified lead");
+    var stage = l.stage === "Manager" ? "Wants a manager" : l.stage, title = f.company || l.name || "Visitor #" + l.id;
+    var since = new Date(l.since).toLocaleDateString("en-GB", { day: "numeric", month: "long" });
+    var deal = kv("Stage", esc(stage), stage) + (value ? kv("Value", esc(value), value) : "") +
+      text("budget_eur_month", "Budget") + text("deal_size_eur", "Their deal") + text("timeline_months", "Start") +
       (p ? kv("Proposal", esc(p.services.join(" + ")) + "<small>" + esc(propState(p)) + "</small>", p.subject + "\n\n" + p.body, "Proposal text") : "") +
       (m ? kv("Call", (m.past ? "Was " : "") + esc(m.riga) + (m.lead ? "<small>for the lead: " + esc(m.lead) + "</small>" : ""), m.url || m.riga, m.url ? "Call link" : "Call time") : "") +
-      (l.call_result ? kv("Call result", esc(l.call_result.label) + (l.call_result.note ? "<small>" + esc(l.call_result.note) + "</small>" : "")) : "") +
-      (me ? kv("HubSpot", hs + (c.mode === "mock" ? "<small>demo mode</small>" : ""), c.deal_url || c.deal_id, c.deal_url ? "HubSpot link" : "HubSpot deal number") : "");
+      (l.call_result ? kv("Call result", esc(l.call_result.label) + (l.call_result.note ? "<small>" + esc(l.call_result.note) + "</small>" : ""), l.call_result.label + (l.call_result.note ? ": " + l.call_result.note : "")) : "") +
+      (me ? kv("HubSpot", hs + (c.mode === "mock" ? "<small>demo mode</small>" : ""), c.deal_url || c.deal_id || hsText, c.deal_url ? "HubSpot link" : c.deal_id ? "HubSpot deal number" : "HubSpot status") : "");
     var acts = !me ? "" : (p ? btn("prop", openDeal(p) ? "Review proposal" : "Read proposal", openDeal(p) ? "solid" : "") : "") +
       (!openDeal(p) && l.stage !== "Filtered" ? btn("prop-new", "New proposal", p || m ? "" : "solid") : "") +
       (m && m.url && !m.past ? '<a class="bw-btn bw-btn--solid bw-btn--sm" href="' + esc(m.url) + '" target="_blank" rel="noopener noreferrer">Join call ↗</a>' : "") +
@@ -981,9 +1087,9 @@
       (c.deal_url ? '<a class="bw-btn bw-btn--outline bw-btn--sm" href="' + esc(c.deal_url) + '" target="_blank" rel="noopener noreferrer">Open in HubSpot ↗</a>' : "");
     var why = l.why.map(function (w) { var x = w.match(/^([+-]\d+)\s*(.*)$/); return x ? "<li><b" + (x[1][0] === "-" ? ' class="neg"' : "") + ">" + esc(x[1]) + "</b>" + esc(x[2]) + "</li>" : "<li>" + esc(w) + "</li>"; }).join("");
     return '<button type="button" class="x" data-act="info" aria-label="Close details">×</button>' +
-      "<section><h3>Client" + (me ? '<span class="lks"><button type="button" class="link" data-act="brief" title="Copy client and deal as text">Copy all</button><button type="button" class="link" data-act="edit">Edit</button></span>' : "") + '</h3><p class="who-l">' + esc(f.company || l.name || "Visitor #" + l.id) + "</p>" + (client || '<p class="muted">The agent has not learned anything yet.</p>') + kv("Talks in", esc(chans)) + kv("Since", esc(new Date(l.since).toLocaleDateString("en-GB", { day: "numeric", month: "long" }))) + "</section>" +
-      "<section><h3>Deal</h3>" + (me ? '<p class="next"><b>Next step</b>' + esc(nextStep(l)) + "</p>" : "") + (acts ? '<div class="btns">' + acts + "</div>" : "") + deal + "</section>" +
-      '<section><details id="score-d"' + (state.why ? " open" : "") + "><summary>Score " + l.score + ' of 100, ' + esc(l.label) + "</summary>" + (why ? "<ul>" + why + "</ul>" : '<p class="muted">Nothing to score yet.</p>') + "</details></section>" +
+      "<section><h3>Client" + (me ? '<span class="lks"><button type="button" class="link" data-act="brief" title="Copy client and deal as text">Copy all</button><button type="button" class="link" data-act="edit">Edit</button></span>' : "") + '</h3><div class="cp"><p class="who-l">' + esc(title) + "</p>" + copyBtn(title, "Client") + "</div>" + (client || '<p class="muted">The agent has not learned anything yet.</p>') + kv("Talks in", esc(chans), chans, "Channels") + kv("Since", esc(since), since, "First contact date") + "</section>" +
+      "<section><h3>Deal</h3>" + (me ? '<div class="next cp"><div><b>Next step</b>' + esc(nextStep(l)) + "</div>" + copyBtn(nextStep(l), "Next step") + "</div>" : "") + (acts ? '<div class="btns">' + acts + "</div>" : "") + deal + "</section>" +
+      '<section class="cp"><details id="score-d"' + (state.why ? " open" : "") + "><summary>" + ico("i-chev") + "Score " + l.score + ' of 100, ' + esc(l.label) + "</summary>" + (why ? "<ul>" + why + "</ul>" : '<p class="muted">Nothing to score yet.</p>') + "</details>" + copyBtn(["Score " + l.score + " of 100, " + l.label].concat(l.why).join("\n"), "Score") + "</section>" +
       '<section><label class="chk"><input type="checkbox" data-act="tech"' + (state.tech ? " checked" : "") + "> Show how the agent decided</label></section>";
   }
   document.getElementById("info").addEventListener("toggle", function (e) { if (e.target.id === "score-d") state.why = e.target.open; }, true);
@@ -1243,7 +1349,77 @@
     return '<li><b id="sw-' + key + '">' + title + '</b><button type="button" class="sw" role="switch" data-sw="' + key + '" aria-checked="' + d.on[key] + '" aria-labelledby="sw-' + key + '"' + (admin ? "" : ' disabled title="Only an admin can change this"') + "></button><p>" + text + "</p>" +
       (key === "demo" ? '<div><button type="button" class="bw-btn bw-btn--outline bw-btn--sm" data-demo' + (admin && !d.demo_running && d.alive && !d.paused ? "" : " disabled") + ">" + (d.demo_running ? "A demo lead is talking…" : "Send a demo lead now") + "</button></div>" : "") + "</li>";
   }
+  var ST = { days: 7, d: null, drawn: "" };
+  function usd(v) { return v > 0 && v < .01 ? "under $0.01" : "$" + v.toFixed(2); }
+  function money(v) { return "$" + (v >= 10 ? Math.round(v).toLocaleString("en-US") : v.toFixed(2)); }
+  function some(n, one, many) { return "<b>" + n + "</b> " + (n === 1 ? one : many); }
+  function dayName(iso) { return new Date(iso + "T12:00").toLocaleDateString("en-GB", { day: "numeric", month: "short" }); }
+  function loadStats() {
+    var days = ST.days;
+    return get(API + "/stats?days=" + days).then(function (d) {
+      if (days !== ST.days) return;   // пока грузилось, выбрали другой период
+      ST.d = d;
+      var few = d.leads < d.enough, full = d.spent_usd >= d.limit_usd, soon = "Shown from " + d.enough + " new leads", warn = ico("i-warn") + " ",
+        reset = new Date(d.resets_at).toLocaleTimeString("en-GB", { timeZone: "Europe/Riga", hour: "2-digit", minute: "2-digit" }) + " Riga time",
+        tile = function (h, v, p) { return '<div class="tile"><h3>' + h + "</h3><strong>" + v + "</strong>" + p + "</div>"; };
+      put("st-top", '<div class="tiles">' +
+        tile("Spent today", usd(d.spent_usd) + " <small>of " + usd(d.limit_usd) + "</small>", '<div class="meter' + (full ? " full" : "") + '"><i style="width:' + Math.min(100, d.limit_usd ? d.spent_usd / d.limit_usd * 100 : 100) + '%"></i></div><p>' +
+          (full ? '<span class="st-flag bad">' + warn + "Limit reached.</span> AI answers stop until " + reset : usd(d.limit_usd - d.spent_usd) + " left until " + reset) + "</p>") +
+        tile("Cost per lead", d.per_lead_usd ? usd(d.per_lead_usd) : "–", "<p>" + (few ? soon : d.per_call_usd ? usd(d.per_call_usd) + " per booked call" : "No booked calls yet") + "</p>") +
+        tile("Calls booked", d.booked, "<p>" + (few ? "from " + d.leads + " new " + (d.leads === 1 ? "lead" : "leads") : Math.round(d.booked / d.leads * 100) + "% of new leads") + "</p>") +
+        tile("Typical answer", d.median_s != null ? Math.max(1, d.median_s) + " <small>" + (d.median_s > 1 ? "seconds" : "second") + "</small>" : "–", "<p>" + (d.median_s == null ? (few ? soon : "No answers in this period") :
+          '<span' + (d.p95_s > d.goal_s ? ' class="st-flag">' + warn : ">") + "Slowest 5%: from " + d.p95_s + " s</span>, goal " + d.goal_s + " s") + "</p>") + "</div>" +
+        '<div class="path"><span>' + some(d.leads, "new lead", "new leads") + '</span><span aria-hidden="true">→</span><span>' + some(d.qualified, "qualified", "qualified") + '</span><span aria-hidden="true">→</span><span>' + some(d.booked, "call", "calls") + '</span><span aria-hidden="true">→</span><span>' + some(d.proposals, "proposal sent", "proposals sent") +
+        '</span><span class="end">' + some(d.manager, "passed to a manager", "passed to a manager") + "</span><span>" + some(d.corrected, "answer corrected by the filter", "answers corrected by the filter") + "</span></div>");
+      document.getElementById("st-more").hidden = false;
+      document.getElementById("st-sum").textContent = usd(d.by_day.reduce(function (s, x) { return s + x.usd; }, 0)) + " in " + d.days + " days";
+      put("st-scale", d.per_lead_usd ? "At this price, <b>100 leads a month cost about " + money(d.per_lead_usd * 100) + "</b> and 1,000 about " + money(d.per_lead_usd * 1000) + ". The daily limit is enough for about " + d.leads_a_day + " leads a day." : "A forecast appears after " + d.enough + " new leads.");
+      put("st-days", '<table class="grid"><thead><tr><th scope="col">Day</th><th scope="col" class="n">Spend</th><th scope="col" class="n">New leads</th></tr></thead><tbody>' + d.by_day.slice().reverse().map(function (x) {
+        return "<tr><td>" + dayName(x.day) + '</td><td class="n">' + usd(x.usd) + '</td><td class="n">' + x.leads + "</td></tr>"; }).join("") + "</tbody></table><p>A day starts at " + reset + ", when the limit resets. Spend includes demo leads and tests, new leads do not.</p>");
+      document.getElementById("st-n").textContent = d.attention_total || "";
+      put("st-att", d.attention.length ? '<ul class="att">' + d.attention.map(function (x) {
+        var a = x.lead_id ? '<a href="#lead-' + x.lead_id + '">' + esc(x.who) + "</a>" : "";
+        return '<li class="' + x.tone + '">' + ico("i-warn") + "<b>" + esc(x.title) + "</b><time>" + (x.at ? esc(when(x.at)) : "Today") + "</time><p>" + (a && x.tone === "bad" ? a + ": " : "") + esc(x.text) + (a && x.tone === "warn" ? " " + a : "") + "</p></li>";
+      }).join("") + "</ul>" + (d.attention_total > d.attention.length ? '<p class="note" style="padding:0 20px 14px;margin:0">And ' + (d.attention_total - d.attention.length) + " more.</p>" : "") :
+        '<div class="none"><b>Everything works</b>CRM, calendar and email answered without errors.</div>');
+      drawSpend();
+    }).catch(function (e) { ST.drawn = ""; document.getElementById("st-more").hidden = true; put("st-top", '<div class="center" role="alert"><span class="err">Could not load the stats (' + esc(e.message) + "). They will load again by themselves.</span></div>"); });
+  }
+  function drawSpend() {
+    var d = ST.d, box = document.getElementById("st-plot"), w = box.clientWidth - 40; if (!d || w < 100) return;
+    var key = w + JSON.stringify(d.by_day) + d.limit_usd; if (key === ST.drawn) return; ST.drawn = key;
+    var a = d.by_day, many = a.length > 7, l = 40, t = 16, h = 170, max = Math.max(d.limit_usd, .01, Math.max.apply(0, a.map(function (x) { return x.usd; }))) * 1.1,
+      y = function (v) { return t + h - v / max * h; }, step = (w - l) / a.length, bw = Math.min(30, Math.max(3, step - (many ? 3 : 18))),
+      grid = function (v, dash) { return '<line x1="' + l + '" x2="' + w + '" y1="' + y(v) + '" y2="' + y(v) + '" stroke="' + (dash ? "#467191" : "#E3EDF5") + '"' + (dash ? ' stroke-dasharray="4 4"' : "") + '/><text x="0" y="' + (y(v) + 4) + '">$' + +v.toFixed(2) + "</text>"; };
+    var s = grid(0) + (d.limit_usd ? grid(d.limit_usd / 2) + grid(d.limit_usd, true) + '<text x="' + l + '" y="' + (y(d.limit_usd) - 6) + '">Daily limit</text>' : "");
+    a.forEach(function (x, i) {
+      var cx = l + step * (i + .5), top = y(x.usd), r = Math.max(0, Math.min(4, bw / 2, y(0) - top)), last = i === a.length - 1, name = dayName(x.day);
+      s += '<g data-i="' + i + '">' + (x.usd ? '<path class="bar" d="M' + (cx - bw / 2) + " " + y(0) + "V" + (top + r) + "q0 -" + r + " " + r + " -" + r + "h" + (bw - 2 * r) + "q" + r + " 0 " + r + " " + r + "V" + y(0) + 'z"/>' : "") +
+        '<rect class="hit" tabindex="' + (last ? 0 : -1) + '" role="img" aria-label="' + name + ": " + usd(x.usd) + ", " + x.leads + ' new leads" x="' + (cx - step / 2) + '" y="' + t + '" width="' + step + '" height="' + h + '"/></g>';
+      if (last || !many || i % 7 === 0 && i < a.length - 3) s += '<text text-anchor="' + (last && many ? "end" : "middle") + '" x="' + (last && many ? w : cx) + '" y="206">' + (last ? "Today" : !many && w < 420 ? +x.day.slice(8) : name) + "</text>";
+    });
+    box.innerHTML = '<svg viewBox="0 0 ' + w + ' 210" style="width:' + w + 'px" role="group" aria-label="AI spend by day. Use the left and right arrow keys.">' + s + '</svg><div class="tip" hidden></div>';
+    var tip = box.querySelector(".tip"), hide = function () { tip.hidden = true; };
+    box.onmousemove = box._show = function (e) {
+      var g = e.target.closest("g[data-i]"); if (!g) return hide();
+      var i = +g.dataset.i, x = a[i]; tip.hidden = false; tip.innerHTML = "<b>" + usd(x.usd) + "</b>" + dayName(x.day) + ", " + x.leads + (x.leads === 1 ? " new lead" : " new leads");
+      var m = tip.offsetWidth / 2 + 4; tip.style.left = Math.min(box.clientWidth - m, Math.max(m, 20 + l + step * (i + .5))) + "px"; tip.style.top = Math.max(tip.offsetHeight, 12 + y(x.usd)) + "px";
+    };
+    box.onmouseleave = box._hide = hide;
+    box.onkeydown = function (e) {
+      var go = { ArrowLeft: -1, ArrowRight: 1 }[e.key], g = e.target.closest("g[data-i]"); if (!go || !g) return;
+      var n = box.querySelector('g[data-i="' + (+g.dataset.i + go) + '"] .hit'); if (n) { e.preventDefault(); e.target.setAttribute("tabindex", -1); n.setAttribute("tabindex", 0); n.focus(); }
+    };
+  }
+  document.getElementById("st-plot").addEventListener("focusin", function (e) { if (this._show) this._show(e); });   // свойства onfocusin у браузеров нет
+  document.getElementById("st-plot").addEventListener("focusout", function () { if (this._hide) this._hide(); });
+  window.addEventListener("resize", function () { if (state.view === "autopilot") drawSpend(); });
+  document.getElementById("st-per").addEventListener("click", function (e) {
+    var b = e.target.closest("button"); if (!b) return;
+    ST.days = +b.dataset.days; this.querySelectorAll("button").forEach(function (x) { x.setAttribute("aria-pressed", x === b); }); loadStats();
+  });
   function loadAuto() {
+    loadStats();
     return get(API + "/autopilot").then(function (d) {
       var warn = d.paused ? "<span><b>The agent is stopped for everyone.</b> No answers and no reminders until it is turned on.</span>" :
         !d.alive ? "<span><b>The background process is not running.</b> Reminders, the digest and demo leads wait until it starts.</span>" : "";
