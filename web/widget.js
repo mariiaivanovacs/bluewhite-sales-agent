@@ -13,7 +13,7 @@
   if (LANG !== "en" && LANG !== "lv") LANG = "ru";
   var T = {
     ru: {
-      title: "Blue White · ассистент", status: "ИИ, отвечает сразу", open: "Открыть чат с ассистентом Blue White",
+      title: "Blue White · ассистент", status: "ИИ, отвечает за несколько секунд", human: "С вами менеджер", open: "Открыть чат с ассистентом Blue White",
       close: "Свернуть чат", placeholder: "Напишите сообщение…", send: "Отправить", label: "Сообщение",
       teaser: "В какой нише вы работаете и на какой рынок хотите выйти? Покажу цены и следующий шаг.",
       tg: "Продолжить в Telegram",
@@ -28,7 +28,7 @@
       invite: "Приглашение отправлено на вашу почту", manager: "Менеджер"
     },
     lv: {
-      title: "Blue White · asistents", status: "MI, atbild uzreiz", open: "Atvērt tērzēšanu ar Blue White asistentu",
+      title: "Blue White · asistents", status: "MI, atbild dažu sekunžu laikā", human: "Ar jums sarunājas menedžeris", open: "Atvērt tērzēšanu ar Blue White asistentu",
       close: "Aizvērt tērzēšanu", placeholder: "Rakstiet ziņu…", send: "Sūtīt", label: "Ziņa",
       teaser: "Kādā nozarē strādājat un kurā tirgū meklējat klientus? Parādīšu cenas un nākamo soli.",
       tg: "Turpināt Telegram",
@@ -43,7 +43,7 @@
       invite: "Ielūgums nosūtīts uz Jūsu e-pastu", manager: "Menedžeris"
     },
     en: {
-      title: "Blue White · assistant", status: "AI, replies instantly", open: "Open chat with the Blue White assistant",
+      title: "Blue White · assistant", status: "AI, replies within seconds", human: "A manager is with you", open: "Open chat with the Blue White assistant",
       close: "Minimise chat", placeholder: "Type a message…", send: "Send", label: "Message",
       teaser: "What's your niche and which market do you want to reach? I'll show prices and the next step.",
       tg: "Continue in Telegram",
@@ -59,13 +59,16 @@
     }
   }[LANG];
 
+  function rnd(n) {
+    var a = new Uint8Array(n); crypto.getRandomValues(a);
+    return Array.prototype.map.call(a, function (b) { return ("0" + b.toString(16)).slice(-2); }).join("");
+  }
   // ---------- session (one per browser; the server ties it to one lead)
   function sid() {
     var k = "bw_sid", v = null;
     try { v = localStorage.getItem(k); } catch (e) {}
     if (!v || !/^[A-Za-z0-9_-]{16,64}$/.test(v)) {
-      var a = new Uint8Array(18); crypto.getRandomValues(a);
-      v = Array.prototype.map.call(a, function (b) { return ("0" + b.toString(16)).slice(-2); }).join("");
+      v = rnd(18);
       try { localStorage.setItem(k, v); } catch (e) {}
     }
     return v;
@@ -117,6 +120,7 @@
     ".meet{align-self:flex-start;max-width:86%;background:#E8F6EE;border:1px solid #B5E0C5;color:#14532D;border-radius:14px;padding:10px 13px;font-size:13px;line-height:1.45}",
     ".meet.off{background:#F1F5F9;border-color:#CBD5E1;color:#475569}",
     ".meet b{display:block;font-size:13.5px;margin-bottom:2px}.meet a{color:#14532D;font-weight:600}",
+    ".fail{opacity:.55}",
     ".err{align-self:center;font-size:12px;color:#9B1C1C;background:#FDECEC;border-radius:10px;padding:6px 10px}",
     ".foot{border-top:1px solid var(--line);padding:10px 12px 8px;background:#fff}",
     "form{display:flex;gap:8px;align-items:flex-end;margin:0}",
@@ -159,6 +163,17 @@
   var $ = function (s) { return root.querySelector(s); };
   var launcher = $(".launcher"), panel = $(".panel"), body = $(".body"), form = $("form"), ta = $("textarea"), btn = $(".send");
   var loaded = false, busy = false, tg = $(".tg"), seen = {};
+
+  // ---------- лента держится за низ, даже когда меняется высота (шрифты, кнопка Telegram, поле ввода)
+  var stick = true, tall = 0;
+  function bottom() { stick = true; body.scrollTop = body.scrollHeight; }
+  body.addEventListener("scroll", function () {
+    if (body.clientHeight !== tall) return;  // сдвинулась высота окна, а не человек: решит ResizeObserver
+    stick = body.scrollHeight - body.scrollTop - body.clientHeight < 40;
+  });
+  if (window.ResizeObserver) new ResizeObserver(function () { tall = body.clientHeight; if (stick) bottom(); }).observe(body);
+  if (document.fonts && document.fonts.ready) document.fonts.ready.then(function () { if (stick) bottom(); });
+  function who(human) { $(".ttl span").textContent = human ? T.human : T.status; }
 
   // ---------- продолжить в Telegram: одноразовая ссылка на 15 минут
   tg.addEventListener("click", function () {
@@ -210,7 +225,7 @@
     if (by === "manager") tag = '<span class="chan">' + T.manager + "</span>" + tag;
     el.innerHTML = (dir === "in" ? "<p>" + esc(text).replace(/\n/g, "<br>") + "</p>" : render(text)) + "<time>" + hhmm(at || new Date()) + tag + "</time>";
     body.appendChild(el);
-    body.scrollTop = body.scrollHeight;
+    bottom();
     return el;
   }
   function slots(list) {
@@ -224,7 +239,7 @@
       b.addEventListener("click", function () { if (busy) return; ta.value = s.label; form.requestSubmit(); });
       box.appendChild(b);
     });
-    body.scrollTop = body.scrollHeight;  // кнопки добавлены после сообщения: докрутить, чтобы их было видно
+    bottom();  // кнопки добавлены после сообщения: докрутить, чтобы их было видно
   }
   function meeting(m) {
     if (!m) return;
@@ -235,7 +250,7 @@
   }
   function note(cls, html) {
     var el = document.createElement("div"); el.className = cls; el.innerHTML = html;
-    body.appendChild(el); body.scrollTop = body.scrollHeight; return el;
+    body.appendChild(el); bottom(); return el;
   }
 
   function history() {
@@ -268,6 +283,7 @@
     loaded = true;
     history().then(function (d) {
       var msgs = (d && d.messages) || [];
+      who(d && d.human);
       if (!msgs.length) { day(); add("out", T.greeting); return; }
       draw(msgs);
       if (msgs.some(function (m) { return m.direction === "in"; })) tg.hidden = false;
@@ -279,6 +295,11 @@
     if (busy || panel.hidden || document.hidden) return;
     history().then(function (d) {
       if (busy) return;  // ответ на наш вопрос уже в пути: заберём в следующий раз
+      who(d && d.human);
+      if (failed && d.messages.some(function (m) { return m.key === failed.key; })) {  // на самом деле дошло
+        if (ta.value.trim() === failed.text) { ta.value = ""; grow(); }
+        failed.el.remove(); clearErr(); failed = null;
+      }
       var msgs = (d && d.messages) || [], lastSeen = -1;
       msgs.forEach(function (m, i) { if (seen[m.id]) lastSeen = i; });
       var fresh = msgs.filter(function (m) { return !seen[m.id] && !m.greeting; });
@@ -319,28 +340,35 @@
     if (e.key === "Enter" && !e.shiftKey && !e.isComposing) { e.preventDefault(); form.requestSubmit(); }
   });
 
+  var failed = null;  // последняя неудачная отправка: её повтор не должен стать вторым сообщением
+  function clearErr() { body.querySelectorAll(".err").forEach(function (e) { e.remove(); }); }
   form.addEventListener("submit", function (e) {
     e.preventDefault();
     var text = ta.value.trim();
     if (!text || busy) return;
     busy = true; btn.disabled = true;
-    day(); add("in", text);
+    clearErr();
+    var send = failed && failed.text === text ? failed : { text: text, key: rnd(12) };  // повтор = та же отправка
+    if (failed) failed.el.remove();
+    failed = null;
+    day(); send.el = add("in", text);
     body.querySelectorAll(".slots button").forEach(function (b) { b.disabled = true; });
     ta.value = ""; grow();
     var typing = note("typing", '<span class="sr">' + T.typing + "</span><i></i><i></i><i></i>");
     fetch(API + "/api/chat", {
       method: "POST", headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ session_id: SID, text: text })
+      body: JSON.stringify({ session_id: SID, text: text, key: send.key })
     }).then(function (r) {
       if (!r.ok) throw new Error("HTTP " + r.status);
       return r.json();
     }).then(function (d) {
-      typing.remove(); tg.hidden = false;
+      typing.remove(); tg.hidden = false; who(d.human);
       (d.ids || []).forEach(function (id) { seen[id] = 1; });
       if (!d.reply) return;  // разговор ведёт менеджер: его ответ придёт через poll
       add("out", d.reply); slots(d.slots); meeting(d.meeting);
     }).catch(function () {
-      typing.remove(); note("err", T.error); ta.value = text; grow();
+      typing.remove(); failed = send; send.el.classList.add("fail"); ta.value = text; grow();
+      note("err", T.error).setAttribute("role", "alert"); bottom();
     }).finally(function () { busy = false; btn.disabled = false; ta.focus(); hello(); poll(); });  // после первого сообщения у разговора появился лид
   });
 

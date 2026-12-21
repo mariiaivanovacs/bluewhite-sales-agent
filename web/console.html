@@ -476,7 +476,7 @@
     return nativeFetch(url, o).then(function (r) { if (r.status === 401 && state.role && state.role !== "guest") loadMe(); return r; });
   }
   var API = "/api/admin";
-  var state = { leads: [], filter: "all", sort: "new", q: "", lead: null, detail: null, drafts: {}, mails: [], mail: null };
+  var state = { leads: [], filter: "all", sort: "new", q: "", lead: null, detail: null, drafts: {}, sends: {}, mails: [], mail: null };
   var CH = { web: ["Web chat", "i-web"], telegram: ["Telegram", "i-tg"], email: ["Email", "i-mail"] };
 
   function esc(s) { return String(s == null ? "" : s).replace(/[&<>"']/g, function (c) { return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]; }); }
@@ -497,6 +497,7 @@
     var el = document.getElementById("toast"); el.textContent = text; el.className = "toast" + (bad ? " toast--bad" : ""); el.hidden = false;
     clearTimeout(toastT); toastT = setTimeout(function () { el.hidden = true; }, bad ? 7000 : 3500);
   }
+  function uid() { return Array.from(crypto.getRandomValues(new Uint8Array(12)), function (b) { return ("0" + b.toString(16)).slice(-2); }).join(""); }
   function oops(e) { toast(e.message, true); }
   function ask(title, text, yes, danger) {
     var d = document.getElementById("ask"), b = d.querySelector("[value=yes]");
@@ -769,6 +770,7 @@
       var agent = m.direction === "out", human = m.route === "manager";
       var flags = (m.route && m.route !== "agent" && !human ? '<span class="flag">' + esc(m.route.replace("template:", "template · ")) + "</span> " : "") +
         (m.filters && m.filters.length && m.route === "agent" ? '<span class="flag">checks: ' + esc(m.filters.join(", ")) + "</span> " : "") +
+        (m.delivery ? '<span class="flag">' + (m.delivery === "sending" ? "sending" : "delivery not confirmed") + "</span> " : "") +
         (m.stage ? '<span class="flag">stage: ' + esc(m.stage) + "</span> " : "") +
         (m.redacted && m.redacted.length ? '<span class="flag">removed: ' + esc(m.redacted.join(", ")) + "</span> " : "") +
         (m.request_id ? '<span class="flag" title="Request id: every step of this answer in the trace">req ' + esc(m.request_id.slice(0, 8)) + "</span>" : "");
@@ -918,7 +920,9 @@
   conv.addEventListener("submit", function (e) {
     e.preventDefault(); var f = e.target, b = f.querySelector("button"), id = state.lead; if (b.disabled) return;
     b.disabled = true; b.textContent = "Sending…";
-    api("POST", "/leads/" + id + "/reply", { text: f.text.value }).then(function () { delete state.drafts[id]; f.text.value = ""; grow(f.text); ACT.jump(); loadLeads(); return loadLead(id); }).then(function () { ACT.jump(); }, oops)
+    var text = f.text.value, sent = state.sends[id];  // повтор того же текста после обрыва связи = та же отправка
+    if (!sent || sent.text !== text) sent = state.sends[id] = { text: text, key: uid() };
+    api("POST", "/leads/" + id + "/reply", { text: text, key: sent.key }).then(function () { delete state.sends[id]; delete state.drafts[id]; f.text.value = ""; grow(f.text); ACT.jump(); loadLeads(); return loadLead(id); }).then(function () { ACT.jump(); }, function (x) { if (x.status === 424) { delete state.sends[id]; loadLead(id); } oops(x); })
       .then(function () { b.disabled = false; b.textContent = "Send"; });
   });
   document.addEventListener("keydown", function (e) { if (e.key === "Escape" && !wide() && state.info && !document.querySelector("dialog[open]")) ACT.info(); });
@@ -1060,7 +1064,7 @@
   });
   function api(method, path, body) {
     return fetch(API + path, { method: method, credentials: "same-origin", headers: { "Content-Type": "application/json" }, body: body ? JSON.stringify(body) : undefined })
-      .then(function (r) { return r.json().then(function (d) { if (!r.ok) throw new Error(typeof d.detail === "string" ? d.detail : d.detail && d.detail[0] ? d.detail[0].msg : r.status); return d; }); });
+      .then(function (r) { return r.json().then(function (d) { if (!r.ok) { var x = new Error(typeof d.detail === "string" ? d.detail : d.detail && d.detail[0] ? d.detail[0].msg : r.status); x.status = r.status; throw x; } return d; }); });
   }
   var dlg = document.getElementById("login");
   function askLogin() {

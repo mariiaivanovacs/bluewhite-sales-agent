@@ -2,16 +2,19 @@
 
 import logging
 
+import httpx
+
 from app import integrations
 from app.settings import get_settings
 
 log = logging.getLogger("outbound")
+UNSURE = "The message may have reached the lead: the connection broke before the answer. Check with them before sending again."
 
 
 class DeliveryError(RuntimeError):
-    def __init__(self, message: str, status: int = 502) -> None:
+    def __init__(self, message: str, status: int = 502, unsure: bool = False) -> None:
         super().__init__(message)
-        self.status = status
+        self.status, self.unsure = status, unsure   # unsure: могло дойти, повторять самим нельзя
 
 
 def deliver(lead_id: int, channel: str, links: dict, text: str, lang: str) -> None:
@@ -27,6 +30,8 @@ def deliver(lead_id: int, channel: str, links: dict, text: str, lang: str) -> No
             Bot(token).send(links["telegram"][0], text)
         except Exception as e:
             log.exception("message to lead %s failed", lead_id)
+            if isinstance(e, httpx.HTTPError) and not isinstance(e, (httpx.ConnectError, httpx.ConnectTimeout)):
+                raise DeliveryError(UNSURE, 424, unsure=True) from e
             raise DeliveryError("Telegram did not accept the message. Try again.") from e
     elif channel == "email":
         from channels import email as mail

@@ -10,7 +10,7 @@ import hmac
 import secrets
 from datetime import UTC, datetime, timedelta
 
-from sqlalchemy import func, select, update
+from sqlalchemy import delete, func, select, text, update
 from sqlalchemy.orm import Session
 
 from app.models import CHANNELS, ChannelLink, HandoffToken, Lead, LeadFact, Message, VerificationCode
@@ -67,6 +67,11 @@ def find_lead(db: Session, channel: str, external_id: str) -> Lead | None:
 def resolve_lead(db: Session, channel: str, external_id: str) -> Lead:
     """Найти лида по каналу или завести нового. Входящее письмо с адреса само доказывает адрес."""
     channel, ext = normalize(channel, external_id)
+    lead = find_lead(db, channel, ext)
+    if lead:
+        return lead
+    # два первых сообщения сразу (две вкладки): второе ждёт первое и находит уже созданного лида
+    db.execute(text("SELECT pg_advisory_xact_lock(hashtextextended(:k, 8161))"), {"k": f"{channel}:{ext}"})
     lead = find_lead(db, channel, ext)
     if lead:
         return lead
@@ -135,6 +140,9 @@ def merge(db: Session, keep_id: int, drop_id: int, reason: str) -> Lead:
                               .order_by(Proposal.id.desc())).all()
         if len(open_ids) > 1:  # открытое предложение у лида всегда одно: оставляем новое
             db.execute(update(Proposal).where(Proposal.id.in_(open_ids[1:])).values(status="replaced"))
+        # пустое значение = факта нет (например, встреча отменена): оно не должно стереть живую встречу второго лида
+        filled = select(LeadFact.key).where(LeadFact.lead_id == drop.id, LeadFact.value != "")
+        db.execute(delete(LeadFact).where(LeadFact.lead_id == keep.id, LeadFact.value == "", LeadFact.key.in_(filled)))
         keep_keys = set(db.scalars(select(LeadFact.key).where(LeadFact.lead_id == keep.id)))
         for fact in db.scalars(select(LeadFact).where(LeadFact.lead_id == drop.id)).all():
             if fact.key in keep_keys:

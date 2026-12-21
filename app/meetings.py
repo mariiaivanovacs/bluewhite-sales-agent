@@ -203,6 +203,23 @@ def offer(lead_id: int, day: str | None = None, lang: str | None = None, now: da
                 if assumed else "") if x)}
 
 
+class BookingUnclear(RuntimeError):
+    """Cal.com не подтвердил бронь, но мог её создать. Вторую не делаем, решает менеджер."""
+
+
+def _maybe_booked(lid: int, facts: dict, now: datetime) -> datetime | None:
+    """Прошлая попытка оборвалась на полпути. Время всё ещё занято: встреча, скорее всего, создана. Свободно: её нет."""
+    raw = facts.get("booking_try")
+    if not raw:
+        return None
+    start = datetime.fromisoformat(raw)
+    if start <= now:
+        return None
+    day = start.astimezone(UTC).date().isoformat()
+    free = integrations.get("calendar", lid).free_slots(day, day, "UTC")
+    return None if any(datetime.fromisoformat(s) == start for s in free) else start
+
+
 def invitation_notes(facts: dict, lang: str) -> str:
     """Текст внутри приглашения. Его видит и клиент, поэтому без номеров лидов и служебных слов."""
     who = ", ".join(x for x in (facts.get("company"), facts.get("niche")) if x)
@@ -321,6 +338,14 @@ def book(lead_id: int, slot_id: str, lang: str | None = None, now: datetime | No
         start = datetime.fromisoformat(slot["start"])
         if start < now + timedelta(minutes=30):
             raise MeetingDenied("that time has passed; call calendar_free_slots again")
+        try:
+            maybe = _maybe_booked(lid, facts, now)
+        except Exception as e:
+            raise BookingUnclear(f"не удалось проверить прошлую попытку брони ({type(e).__name__})") from e
+        if maybe:
+            raise BookingUnclear(f"встреча на {label(maybe, st.meeting_tz, 'ru')} могла уже создаться, вторую не делаю")
+        with session() as own:   # отдельно и до звонка в Cal.com: метка переживёт и сбой, и перезапуск
+            identity.set_fact(own, lid, "booking_try", start.isoformat(), source="meetings")
         notes = invitation_notes(facts, lang)
         with span("integration", "calendar_book", lead_id=lid, start=slot["start"]) as s:
             try:
@@ -330,9 +355,14 @@ def book(lead_id: int, slot_id: str, lang: str | None = None, now: datetime | No
                 s.status = "error"
                 s.data["error"] = "slot_taken"
                 taken = True
+            except Exception as e:
+                s.status, s.data["error"] = "error", type(e).__name__
+                raise BookingUnclear(f"Cal.com не подтвердил {label(start, st.meeting_tz, 'ru')}, встреча могла "
+                                     f"создаться ({str(e)[:60]})") from e
             else:
                 taken = False
                 s.data.update(uid=out.get("uid"))
+        identity.set_fact(db, lid, "booking_try", "", source="meetings")
         if not taken:
             for k, v in (("meeting_at", start.isoformat()), ("meeting_uid", out.get("uid") or ""),
                          ("meeting_url", out.get("meeting_url") or ""), ("offered_slots", "[]"),

@@ -39,6 +39,7 @@ def health():
 class ChatIn(BaseModel):
     session_id: str = Field(min_length=16, max_length=64)
     text: str = Field(max_length=20000)
+    key: str | None = Field(default=None, pattern=r"^[A-Za-z0-9_-]{8,64}$")   # номер отправки: повтор не двоит сообщение
 
 
 def _sid(v: str) -> str:
@@ -49,10 +50,15 @@ def _sid(v: str) -> str:
 
 @app.post("/api/chat")
 def chat(body: ChatIn, req: Request, resp: Response):
-    r = agent.handle("web", _sid(body.session_id), body.text, ip=client_ip(req))
+    r = agent.handle("web", _sid(body.session_id), body.text, ip=client_ip(req), key=body.key)
     resp.headers["X-Request-ID"] = r.request_id or ""
     return {"reply": r.text, "lang": r.lang, "sources": r.sources, "request_id": r.request_id,
-            "slots": r.slots, "meeting": r.meeting, "ids": r.message_ids}
+            "slots": r.slots, "meeting": r.meeting, "ids": r.message_ids, "human": _human(r.lead_id)}
+
+
+def _human(lead_id: int | None) -> bool:
+    """Разговор ведёт менеджер: виджет меняет подпись в шапке."""
+    return bool(lead_id and agent._held_since(lead_id))
 
 
 class HandoffIn(BaseModel):
@@ -86,20 +92,20 @@ def history(body: HistoryIn):
     with session() as db:
         lead = identity.find_lead(db, "web", _sid(body.session_id))
         if not lead:
-            return {"messages": []}
+            return {"messages": [], "human": False}
         url = next((f.value for f in db.query(LeadFact).filter(LeadFact.lead_id == lead.id, LeadFact.key == "meeting_url")), "")
         at = next((f.value for f in db.query(LeadFact).filter(LeadFact.lead_id == lead.id, LeadFact.key == "meeting_at")), "")
 
         def card(m):  # встречу отменили или перенесли: старая карточка не должна обещать её дальше
             c = (m.meta or {}).get("meeting")
             return c and c | {"off": not at or bool(c.get("url")) and c["url"] != url}
-        return {"messages": [{"id": m.id, "by": "manager" if (m.meta or {}).get("route") == "manager" else "agent",
+        return {"human": lead.paused_at is not None, "messages": [{"id": m.id, "by": "manager" if (m.meta or {}).get("route") == "manager" else "agent",
                               "greeting": (m.meta or {}).get("route") == "template:greeting",
                               "direction": m.direction, "channel": m.channel, "text": m.text,
-                              "at": m.created_at.isoformat(), "slots": (m.meta or {}).get("slots") or [],
+                              "at": m.created_at.isoformat(), "key": (m.meta or {}).get("key"), "slots": (m.meta or {}).get("slots") or [],
                               "meeting": card(m)}
                              for m in identity.thread(db, lead.id, last=50)
-                             if (m.meta or {}).get("route") != "proposal"]}  # письмо целиком в почте, в чате выжимка
+                             if (m.meta or {}).get("route") != "proposal" and (m.meta or {}).get("delivery") != "sending"]}  # письмо целиком в почте, в чате выжимка
 
 
 @app.get("/widget.js")

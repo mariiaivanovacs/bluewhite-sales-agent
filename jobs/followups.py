@@ -185,7 +185,8 @@ def send_one(lead_id: int, now: datetime, model: llm.LLM | None = None) -> bool:
         except Exception as e:  # noqa: BLE001 — не дошло: в ленте не должно быть того, чего лид не получал
             s.status, s.data["error"] = "error", str(e)[:200]
             with session() as db:
-                db.delete(db.get(Message, mid))
+                if not getattr(e, "unsure", False):   # могло дойти: оставляем в ленте
+                    db.delete(db.get(Message, mid))
                 identity.set_fact(db, lead_id, "followup_failed", f"{c.anchor}:{c.n}", source="job")
             return False
         with session() as db:

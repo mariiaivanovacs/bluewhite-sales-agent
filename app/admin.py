@@ -4,13 +4,14 @@
 
 import logging
 import re
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from typing import Annotated, Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response
 from fastapi.concurrency import run_in_threadpool
 from pydantic import BaseModel, Field
 from sqlalchemy import delete, desc, func, select
+from sqlalchemy import text as sql
 from sqlalchemy.dialects.postgresql import distinct_on
 
 from app import activity, auth, autopilot, control, crm, guards, identity, kb, kb_docs, outbound, scoring, tools
@@ -208,7 +209,8 @@ def lead(lead_id: int, req: Request):
                    "at": m.created_at.isoformat(), "route": (m.meta or {}).get("route"),
                    "stage": (m.meta or {}).get("stage"), "request_id": (m.meta or {}).get("request_id"),
                    "redacted": (m.meta or {}).get("redacted") or [],
-                   "filters": (m.meta or {}).get("filters") or []} for m in msgs]
+                   "filters": (m.meta or {}).get("filters") or [],
+                   "delivery": (m.meta or {}).get("delivery")} for m in msgs]
         channels = identity.channels_of(db, lead.id)
         emails = [{"message_id": e.message_id, "direction": e.direction, "subject": e.subject,
                    "at": e.created_at.isoformat(), "status": e.status}
@@ -245,6 +247,7 @@ def pause_lead(lead_id: int, body: PauseIn):
 
 class HumanReply(BaseModel):
     text: str = Field(min_length=1, max_length=4000)
+    key: str | None = Field(default=None, pattern=r"^[A-Za-z0-9_-]{8,64}$")   # номер отправки: повтор не уйдёт дважды
 
 
 @staff.post("/leads/{lead_id}/reply")
@@ -257,20 +260,38 @@ def human_reply(lead_id: int, body: HumanReply):
         lead = _live(db, lead_id)
         lid, ch, was = lead.id, identity.reply_channel(db, lead_id), lead.paused_at
         links = identity.channels_of(db, lid)
-        lang = guards.lang_of([m.text for m in identity.thread(db, lid, last=30) if m.direction == "in"])
+        db.execute(sql("SELECT pg_advisory_xact_lock(:k)"), {"k": 7_700_000_000 + lid})
+        msgs = identity.thread(db, lid, last=30)
+        lang = guards.lang_of([m.text for m in msgs if m.direction == "in"])
         if not ch:
             raise HTTPException(409, "This lead has not written yet, there is nowhere to reply.")
+        same = next((m for m in msgs if body.key and m.direction == "out" and (m.meta or {}).get("key") == body.key), None)
+        if same:
+            state = same.meta.get("delivery")
+            if not state:
+                return {"ok": True, "channel": same.channel}   # уже ушло, потерялся только ответ браузеру
+            if state == "sending" and datetime.now(UTC) - same.created_at < timedelta(seconds=90):
+                raise HTTPException(409, "This message is still being sent. Wait a moment.")
+            raise HTTPException(424, outbound.UNSURE)
+        meta = {"route": "manager"} | ({"key": body.key} if body.key else {})
+        mid = identity.add_message(db, lid, ch, "out", text, created_at=datetime.now(UTC),
+                                   meta=meta | ({} if ch == "web" else {"delivery": "sending"})).id
         lead.paused_at = was or func.now()  # часы базы, как у сообщений; до отправки: агент не должен ответить одновременно
     try:
         with span("admin", "human_reply", lead_id=lid, channel=ch, chars=len(text)):
             outbound.deliver(lid, ch, links, text, lang)
     except outbound.DeliveryError as e:
-        with session() as db:  # не ушло: возвращаем как было
-            identity._active(db, lid).paused_at = was
+        with session() as db:
+            m = db.get(Message, mid)
+            if e.unsure:
+                m.meta = meta | {"delivery": "unsure"}
+            else:                # не ушло: возвращаем как было
+                db.delete(m)
+                identity._active(db, lid).paused_at = was
         raise HTTPException(e.status, str(e)) from e
     with session() as db:
-        identity.add_message(db, lid, ch, "out", text, meta={"route": "manager"})
-        db.execute(delete(LeadFact).where(LeadFact.lead_id == lid, LeadFact.key == "question"))  # на вопрос ответили
+        db.get(Message, mid).meta = meta
+        db.execute(delete(LeadFact).where(LeadFact.lead_id == identity._active(db, lid).id, LeadFact.key == "question"))  # на вопрос ответили
     return {"ok": True, "channel": ch}
 
 

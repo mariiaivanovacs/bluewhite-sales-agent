@@ -60,6 +60,7 @@ class MockCalendar(_Recorder):
         super().__init__()
         self.bookings: dict[str, dict] = {}
         self.fail_next = 0
+        self.lose_answer = 0           # тесты: бронь создана, но ответ не дошёл
         self.taken: set[str] = set()   # тесты: время, которое «занял кто-то другой»
 
     def _busy(self) -> set[datetime]:
@@ -92,6 +93,9 @@ class MockCalendar(_Recorder):
             raise SlotTaken(start)
         uid = f"mock-booking-{next(_ids)}"
         self.bookings[uid] = {"start": start, "email": email, "name": name}
+        if self.lose_answer:
+            self.lose_answer -= 1
+            raise TimeoutError("mock calendar: no answer")
         return {"uid": uid, "start": start, "meeting_url": f"https://cal.example/video/{uid}"}
 
     def status(self, uid: str) -> dict:

@@ -24,6 +24,7 @@ from zoneinfo import ZoneInfo
 from anyio.from_thread import start_blocking_portal
 from mcp import Client
 from sqlalchemy import func, select
+from sqlalchemy import text as sql
 
 from app import crm, guards, identity, integrations, scoring, stages, tools
 from app.db import session
@@ -88,6 +89,7 @@ class Reply:
     request_id: str | None = None
     message_ids: list[int] = field(default_factory=list)  # виджет не показывает эти сообщения второй раз
     slots: list[dict] = field(default_factory=list)   # кнопки времени под ответом (виджет)
+    acted: bool = False           # за ход что-то сделано (код, бронь, передача): об этом надо сказать
     meeting: dict | None = None                        # карточка назначенной встречи (виджет)
 
 
@@ -200,6 +202,7 @@ class McpTools:
         self.calendar_ok = False  # слоты или бронь прошли проверку: в этом ответе можно говорить о времени
         self.slots: list[dict] = []
         self.meeting: dict | None = None
+        self.acted = False
         self.links: list[str] = []   # ссылки, которые дал наш код (переход в Telegram, видеовстреча)
 
     def __enter__(self) -> Self:
@@ -228,6 +231,8 @@ class McpTools:
         if name == "handoff_to_manager" and args.get("kind") == "question" and (
                 self.signal in ("wants_human", "complaint", "existing_client") or getattr(self.plan, "stage", "") == "manager"):
             args = args | {"kind": "person"}  # человек просит человека: «уточнить вопрос» здесь мало
+        if name not in QUIET_TOOLS:
+            self.acted = True
         res = self._portal.call(partial(self._client.call_tool, name, args))
         text = "".join(getattr(c, "text", "") for c in res.content)
         if res.is_error:
@@ -293,18 +298,55 @@ class McpTools:
 
 # ---------------------------------------------------------------- основной вход
 
-def handle(channel: str, external_id: str, text: str, ip: str | None = None, llm: LLM | None = None) -> Reply:
+def handle(channel: str, external_id: str, text: str, ip: str | None = None, llm: LLM | None = None,
+           key: str | None = None) -> Reply:
+    """key: номер отправки от виджета. Повтор с тем же номером не создаёт второго сообщения и второго ответа."""
     rid = str(uuid.uuid4())
     token = request_id.set(rid)  # все шаги этого хода в трассе будут под этим id
     try:
-        r = _handle(channel, external_id, text, ip, llm)
+        r = _handle(channel, external_id, text, ip, llm, key)
     finally:
         request_id.reset(token)
-    r.request_id = rid
+    r.request_id = r.request_id or rid
     return r
 
 
-def _handle(channel: str, external_id: str, text: str, ip: str | None, llm: LLM | None) -> Reply:
+# инструменты, которые ничего не делают для клиента: читают или записывают его же слова
+QUIET_TOOLS = {"kb_search", "kb_cases", "lead_get", "lead_upsert_facts", "lead_score", "company_lookup_public",
+               "calendar_free_slots"}
+
+
+def _answered_later(lead_id: int, own: int, r: Reply) -> bool:
+    """Пока мы думали, клиент написал ещё. Следующий ход видит оба сообщения и ответит сразу на всё, поэтому
+    этот ответ не нужен. Если за ход что-то сделано (код, бронь, передача), ответ остаётся."""
+    if r.route != "agent" or r.acted or r.handoff or r.meeting:
+        return False
+    with session() as db:
+        later = [m for m in identity.thread(db, lead_id, last=30) if m.direction == "in" and m.id > own]
+    return any(not (m.meta or {}).get("problem") and not CODE_RE.match(m.text) for m in later)
+
+
+ANSWERING = timedelta(seconds=90)   # дольше ход не длится: сообщение без ответа старше этого обрабатываем заново
+
+
+def _repeat(msgs: list[Message], key: str | None, now: datetime) -> tuple[int | None, Reply | None]:
+    """Сообщение с этим номером уже есть? (его id, готовый ответ). Ответ None = ответа не будет, отвечаем сейчас."""
+    own = next((m for m in msgs if key and m.direction == "in" and (m.meta or {}).get("key") == key), None)
+    if own is None:
+        return None, None
+    rid = own.meta.get("request_id")
+    done = next((m for m in msgs if m.direction == "out" and rid and (m.meta or {}).get("request_id") == rid), None)
+    if done:
+        d = done.meta
+        return own.id, Reply(done.text, own.lead_id, route="repeat", request_id=rid, message_ids=[own.id, done.id],
+                             sources=d.get("sources") or [], slots=d.get("slots") or [], meeting=d.get("meeting"))
+    if now - own.created_at < ANSWERING:   # ответ ещё пишется: виджет получит его из ленты
+        return own.id, Reply("", own.lead_id, route="repeat", request_id=rid, message_ids=[own.id])
+    return own.id, None
+
+
+def _handle(channel: str, external_id: str, text: str, ip: str | None, llm: LLM | None,
+            key: str | None = None) -> Reply:
     text, problem = guards.clean_input(text)
     text, sensitive = guards.redact_sensitive(text)  # до сохранения и до модели
     if problem == "empty" or not allow_ip(ip):  # до создания лида: пустые и лишние сообщения не заполняют базу
@@ -314,18 +356,26 @@ def _handle(channel: str, external_id: str, text: str, ip: str | None, llm: LLM 
     with session() as db:
         lead = identity.resolve_lead(db, channel, external_id)
         lead_id = lead.id
-        first = not identity.thread(db, lead_id, last=1)
-        earlier = [m.text for m in identity.thread(db, lead_id, last=30) if m.direction == "in"]
-    lang = guards.lang_of(earlier + [text])
+        # сохраняем сразу и под замком: одновременные сообщения не теряются, приветствие одно
+        db.execute(sql("SELECT pg_advisory_xact_lock(:k)"), {"k": 7_700_000_000 + lead_id})
+        msgs, now = identity.thread(db, lead_id, last=30), datetime.now(UTC)
+        lang = guards.lang_of([m.text for m in msgs if m.direction == "in"] + [text])
+        own, repeat = _repeat(msgs, key, now)
+        if repeat:
+            repeat.lang = lang
+            return repeat
+        if not msgs and channel == "web":  # приветствие виджета становится частью ленты
+            identity.add_message(db, lead_id, channel, "out", guards.template("greeting", lang),
+                                 meta={"route": "template:greeting"}, created_at=now - timedelta(seconds=1))
+        if own is None:
+            own = identity.add_message(db, lead_id, channel, "in", text, created_at=now, meta={
+                "ip_hint": bool(ip), "problem": problem, "redacted": sensitive, "request_id": request_id.get(),
+                } | ({"key": key} if key else {})).id
+        else:
+            m = db.get(Message, own)
+            m.meta = m.meta | {"request_id": request_id.get()}   # прошлый ход оборвался: отвечаем теперь
 
     with span("agent", "turn", lead_id=lead_id, channel=channel, chars=len(text)) as s:
-        now = datetime.now(UTC)
-        with session() as db:
-            if first and channel == "web":  # приветствие виджета становится частью ленты
-                identity.add_message(db, lead_id, channel, "out", guards.template("greeting", lang),
-                                     meta={"route": "template:greeting"}, created_at=now - timedelta(seconds=1))
-            own = identity.add_message(db, lead_id, channel, "in", text, meta={
-                "ip_hint": bool(ip), "problem": problem, "redacted": sensitive, "request_id": request_id.get()}).id
         if sensitive:
             with span("guard", "sensitive_input", lead_id=lead_id, channel=channel, kinds=sensitive) as g:
                 g.status = "blocked"
@@ -344,6 +394,9 @@ def _handle(channel: str, external_id: str, text: str, ip: str | None, llm: LLM 
         if problem == "too_long":
             r.text = (guards.template("too_long", r.lang) + "\n\n" + r.text).strip()
             r.filters.append("too_long")
+        if _answered_later(lead_id, own, r):
+            s.data["superseded"] = True
+            r = Reply("", lead_id, r.lang, "superseded", request_id=r.request_id)
         r.message_ids.append(own)
         _save_reply(lead_id, channel, r)
         s.data.update(route=r.route, filters=r.filters, lang=r.lang, handoff=r.handoff, score=r.score,
@@ -502,6 +555,7 @@ def _decide(lead_id: int, channel: str, text: str, lang: str, llm: LLM) -> Reply
             r = _converse(lead_id, channel, lang, llm, items, lead_texts, first, mcp_tools, plan,
                           replan=lambda: stages.plan(_facts(lead_id), signal, turn))
             _remember_stage(lead_id, mcp_tools.plan or plan, signal, turn, r)
+            r.acted = mcp_tools.acted
             return r
         except BudgetExceeded:
             return tmpl("paused")

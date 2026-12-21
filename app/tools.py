@@ -279,6 +279,12 @@ def calendar_book(lead_id: int, slot_id: str) -> dict:
         return meetings.book(lead_id, slot_id, lang=_lang(lead_id))
     except meetings.MeetingDenied as e:
         raise ToolDenied(str(e)) from e
+    except meetings.BookingUnclear as e:
+        log.warning("booking for lead %s is unclear: %s", lead_id, e)
+        integrations.notify_manager(f"Проверьте календарь, лид #{lead_id}: {e}. Подтвердите время клиенту сами.", lead_id)
+        raise ToolDenied("booking_unclear: the calendar did not confirm the booking, so it may or may not exist. Do not say "
+                         "it is booked and do not offer other times; say a manager will confirm the time in this "
+                         "conversation, and call handoff_to_manager") from e
     except Exception as e:  # noqa: BLE001 — сеть, n8n, Cal.com: менеджер узнаёт, лид получает честный ответ
         _calendar_down(lead_id, e)
 

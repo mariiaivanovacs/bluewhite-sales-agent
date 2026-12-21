@@ -244,7 +244,7 @@ def test_api_chat_and_history_and_bad_session():
     h = c.post("/api/history", json={"session_id": SID}).json()["messages"]
     assert [m["direction"] for m in h] == ["out", "in", "out"]
     assert c.post("/api/chat", json={"session_id": "bad id with spaces!!", "text": "x"}).status_code == 422
-    assert c.post("/api/history", json={"session_id": "unknown-session-00000000"}).json() == {"messages": []}
+    assert c.post("/api/history", json={"session_id": "unknown-session-00000000"}).json() == {"messages": [], "human": False}
     assert c.get("/widget.js").status_code == 200 and c.get("/demo").status_code == 200
 
 
