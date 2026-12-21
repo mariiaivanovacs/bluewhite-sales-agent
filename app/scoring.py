@@ -11,7 +11,7 @@ MARKETS = re.compile(
     r"|ital|итал|scandinav|скандинав|swed|швец|norw|норв|denm|дани|finl|финл|netherl|нидерл|holland|голланд"
     r"|baltic|балти|latvi|латв|lithuan|литв|estoni|эстон|poland|polish|польш|austri|австр|switzerl|швейц"
     r"|belgi|бельг|ireland|ирланд|америк|america|сша|canada|канад|czech|чех", re.IGNORECASE)
-LEADER = re.compile(r"owner|founder|co-?founder|ceo|coo|cmo|managing|director|head|partner|president"
+LEADER = re.compile(r"owner|founder|co-?founder|ceo|coo|cmo|\bmd\b|\bchief\b|managing|director|head|partner|president"
                     r"|владел|основател|сооснов|директор|руководит|генеральн|партн[её]р|собственник", re.IGNORECASE)
 NOISE_TYPES = {"vendor_spam", "jobseeker"}
 

@@ -1,6 +1,6 @@
 # Агент изнутри: слои, трасса, атаки
 
-Страницы `/how`, `/trick`, `/trace`, `/trace/<лид>` (один файл `web/inside.html`, RU и EN). Сервер: `app/inside.py`.
+Страницы `/how`, `/trick`, `/trace`, `/trace/<лид>` и `/evals` ([проверка качества](evals.md)) (один файл `web/inside.html`, RU и EN). Сервер: `app/inside.py`.
 
 ## Кто что видит
 

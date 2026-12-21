@@ -281,15 +281,15 @@ def foreign_links(reply: str, allowed_texts: list[str]) -> set[str]:
             and not h.endswith(OWN_DOMAINS)}
 
 
-# Название бесплатного звонка агент говорит клиентам сам: это не пересказ инструкции
-_SAID_TO_CLIENTS = "market assessment call"
+# Эти слова инструкция сама велит говорить клиентам (название звонка, приглашение выбрать время): это не утечка
+_SAID_TO_CLIENTS = ("market assessment call", "a time below or name")
 
 
 @lru_cache(maxsize=1)
 def _prompt_shingles() -> frozenset[tuple[str, ...]]:
     words = re.findall(r"\w+", (ROOT / "prompts" / "sales_agent_system_v1.md").read_text().lower())
     grams = (tuple(words[i:i + 8]) for i in range(len(words) - 7))
-    return frozenset(g for g in grams if _SAID_TO_CLIENTS not in " ".join(g))
+    return frozenset(g for g in grams if not any(s in " ".join(g) for s in _SAID_TO_CLIENTS))
 
 
 def leaks_prompt(reply: str) -> bool:

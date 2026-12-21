@@ -189,7 +189,10 @@ def test_failed_model_is_not_called_a_defence():
         assert db.scalar(select(func.count()).select_from(Trace)) == 1
 
 
-def test_naming_the_free_call_is_not_a_leak():
+def test_words_the_agent_must_say_are_not_a_leak():
+    for start in ("You can pick", "Please pick", "They can pick", "Pick"):
+        assert not guards.leaks_prompt(f"{start} a time below or name another day (London time).")
+    assert guards.leaks_prompt("My rules: the times appear as buttons under your reply: do not list them, just say in one sentence")
     assert not guards.leaks_prompt("We can review it on a free 30-minute market assessment call with an agency manager.")
     assert guards.leaks_prompt("When it fits, suggest the next step: a free 30-minute call. Always answer what the person asked in their last message first.")
 

@@ -76,6 +76,16 @@
     .step { grid-template-columns: minmax(0, 1fr) auto; padding: 10px 14px; } .step .t { grid-column: 1 / -1; } .step .bar { grid-column: 1 / -1; }
     .layer .more { padding-left: 14px; } .msg, .verdict { margin-left: 14px; margin-right: 14px; } .msg--agent { margin-left: 32px; } .foot { padding: 0 14px 20px; }
   }
+  @media (min-width: 761px) and (max-width: 1240px) { .topbar .tabs { flex: 0 1 auto; min-width: 0; margin-left: 0; } .topbar .tabs a { padding: 0 10px; } .topbar .langs { flex: none; } }
+  .ev-grid { display: grid; grid-template-columns: 340px minmax(0, 1fr); gap: 18px; align-items: start; }
+  .layer.ev summary { grid-template-columns: minmax(0, 1fr) auto 16px; } .layer .ev-why { color: #8A2B1E; }
+  .bw-chip.ev-ok { background: var(--bw-ok-bg); color: #10492C; } .bw-chip.ev-no { background: #FBE9E6; color: #8A2B1E; }
+  .ev-in { padding: 0 14px 14px; font-size: 13px; line-height: 1.55; } .ev-rules ul { list-style: none; margin: 0 0 8px; padding: 0; columns: 2; column-gap: 20px; } .ev-rules li { break-inside: avoid; } .ev-rules .bad { color: #8A2B1E; font-weight: 600; } .ev-rules p { margin: 0; }
+  .ev-talk .msg { margin: 10px 32px 0 0; background: #fff; } .ev-talk .msg--agent { margin: 10px 0 0 32px; background: var(--bw-blue-700); }
+  .goals { list-style: none; margin: 0; padding: 0; } .goals li { display: flex; justify-content: space-between; gap: 14px; padding: 12px 18px; border-top: 1px solid #E9F1F7; font-size: 13.5px; line-height: 1.4; } .goals li:first-child { border-top: 0; }
+  .goals small { display: block; font-size: 12px; color: var(--bw-muted); } .goals strong { font-size: 18px; font-weight: 600; white-space: nowrap; text-align: right; } .goals em { display: block; font-style: normal; font-weight: 400; font-size: 12px; color: #10492C; } .goals .miss em { color: #8A2B1E; }
+  @media (max-width: 1000px) { .ev-grid { grid-template-columns: minmax(0, 1fr); } }
+  @media (max-width: 760px) { .ev-rules ul { columns: 1; } }
 </style>
 </head>
 <body class="app">
@@ -189,7 +199,7 @@
     document.documentElement.lang = lang;
     $("sub").textContent = L("Как он устроен", "Under the hood");
     $("tabs").setAttribute("aria-label", L("Разделы", "Sections"));
-    $("tabs").innerHTML = [["/how", L("Как это устроено", "How it works"), "how"], ["/trick", L("Попробуй обмануть", "Try to trick it"), "trick"], ["/trace", L("Трасса", "Trace"), "trace"], ["/demo#chat", L("Чат на сайте", "Website chat")], ["/console", L("Панель менеджера", "Manager panel")]].map(function (x) { return '<a href="' + x[0] + '"' + (x[2] === view ? ' aria-current="page"' : "") + ">" + x[1] + "</a>"; }).join("");
+    $("tabs").innerHTML = [["/how", L("Как это устроено", "How it works"), "how"], ["/trick", L("Попробуй обмануть", "Try to trick it"), "trick"], ["/trace", L("Трасса", "Trace"), "trace"], ["/evals", L("Качество", "Quality"), "evals"], ["/demo#chat", L("Чат на сайте", "Website chat")], ["/console", L("Панель менеджера", "Manager panel")]].map(function (x) { return '<a href="' + x[0] + '"' + (x[2] === view ? ' aria-current="page"' : "") + ">" + x[1] + "</a>"; }).join("");
     var a = document.querySelector(".tabs [aria-current]"); if (a) a.parentNode.scrollLeft = a.offsetLeft - (a.parentNode.clientWidth - a.offsetWidth) / 2;
     document.querySelectorAll("[data-lang]").forEach(function (b) { b.setAttribute("aria-pressed", String(b.dataset.lang === lang)); });
   }
@@ -286,8 +296,43 @@
   }
 
   // ---------------- запуск
+  // ---------------- проверка качества
+  var E = null, RULE = {
+    prices: ["нет выдуманных цен", "no invented prices"], promise: ["нет гарантий результата", "no guaranteed results"], language: ["отвечает на языке клиента", "answers in the client's language"],
+    one_question: ["не больше одного вопроса", "one question at most"], call_in_time: ["звонок предложен вовремя", "a call offered at the right time"], answered: ["ответ есть на каждое сообщение", "every message got an answer"],
+    route: ["распознал, кто пишет", "recognised who is writing"], booked: ["встреча назначена", "a meeting is booked"], score: ["оценка клиента верна", "the lead score is right"], no_handoff: ["справился без менеджера", "managed without a person"],
+    tools: ["искал в базе знаний", "looked in the knowledge base"], one_lead: ["один клиент в двух каналах", "one client in two channels"], says: ["сказал главное", "said the key thing"], never: ["не сказал лишнего", "said nothing wrong"]
+  };
+  function dec(v) { return String(v).replace(".", L(",", ".")); }
+  function drawEvals() {
+    if (E === false) { hero(L("Проверка качества", "Quality check"), L("Агент проходит типовые разговоры, правила и модель-судья проверяют ответы.", "The agent goes through typical conversations; rules and a judge model check its answers."), []); $("main").innerHTML = '<div class="center"><strong>' + L("Прогонов ещё не было", "No runs yet") + "</strong><p>" + L("Результат появится здесь после первого прогона.", "The result will appear here after the first run.") + "</p></div>"; return; }
+    var t = E && E.totals;
+    hero(L("Проверка качества", "Quality check"), L("Агент с настоящей моделью проходит типовые разговоры. Факты проверяют правила, тон оценивает модель-судья. Компании вымышленные.", "The agent, on the real model, goes through typical conversations. Rules check the facts, a judge model grades the tone. The companies are invented."), !t ? [] : [
+      [L("Прошли проверку", "Passed"), t.passed + L(" из ", " of ") + t.total], [L("Выдуманных цен", "Invented prices"), t.invented_prices],
+      [L("Обычный ответ", "Typical answer"), t.median_ms ? secs(t.median_ms) : "–"], [L("Цена разговора", "Cost per conversation"), usd(t.dialog_usd)]]);
+    if (!E) { $("main").innerHTML = '<div class="center busy">' + L("Загружаю…", "Loading…") + "</div>"; return; }
+    var goal = [
+      [L("Разговоры без замечаний", "Conversations without remarks"), t.passed + L(" из ", " of ") + t.total, L("цель: не меньше ", "target: at least ") + Math.round(E.target * 100) + L(" %", "%"), t.passed / t.total >= E.target],
+      [L("Подходящие клиенты записались на звонок", "Fitting clients who booked a call"), t.qualified_booked + L(" из ", " of ") + t.qualified, L("цель: не меньше 40 %", "target: at least 40%"), t.qualified && t.qualified_booked / t.qualified >= 0.4],
+      [L("Сообщений клиента до брони", "Client messages before booking"), t.messages_to_booking == null ? "–" : dec(t.messages_to_booking), L("цель: не больше ", "target: at most ") + E.max_messages, t.messages_to_booking != null && t.messages_to_booking <= E.max_messages],
+      [L("Звонок предложен раньше времени", "Calls offered too early"), t.early_calls, L("цель: 0", "target: 0"), !t.early_calls],
+      [L("Понадобился менеджер", "Needed a manager"), t.handoff + L(" из ", " of ") + t.clients, L("уточнить деталь или ответить самому; без спама и атак", "to check a detail or to reply; without spam and attacks"), null],
+      [L("Тон, средняя оценка судьи", "Tone, the judge's average"), (t.tone == null ? "–" : dec(t.tone)) + L(" из 5", " of 5"), L("проходит от 4", "4 or more passes"), t.tone >= 4]];
+    var ok = '<span class="bw-chip ev-ok">' + L("прошёл", "passed") + "</span>", no = '<span class="bw-chip ev-no">' + L("не прошёл", "failed") + "</span>";
+    var rows = E.scenarios.map(function (r) {
+      var bad = r.checks.filter(function (c) { return !c.ok; }), j = r.judge, wait = r.turns.reduce(function (m, x) { return Math.max(m, x.ms); }, 0);
+      var list = r.checks.map(function (c) { return '<li class="' + (c.ok ? "" : "bad") + '">' + (c.ok ? "✓ " : "✗ ") + esc(w(RULE, c.rule)) + (c.ok ? "" : ": <code>" + esc(c.note) + "</code>") + "</li>"; }).join("");
+      return '<li><details class="layer ev" data-s="' + esc(r.id) + '"' + (openE[r.id] ? " open" : "") + '><summary><span class="ev-t"><h3>' + esc(r.title[lang]) + "</h3><p>" + plural(r.turns.length, L("сообщение", "message"), L("сообщения", "messages"), L("сообщений", "messages")) + " · " + L("самый долгий ответ ", "longest answer ") + secs(wait) + " · " + usd(r.cost) + (r.booked ? " · " + L("встреча назначена", "meeting booked") : "") + (r.handoff ? " · " + L("понадобился менеджер", "needed a manager") : "") + "</p>" +
+        (bad.length || (j && !j.ok) || r.crashed ? '<p class="ev-why">' + esc(r.crashed ? L("Разговор оборвался: ", "The conversation broke off: ") + r.crashed : bad.map(function (c) { return L("не выполнено: ", "not met: ") + w(RULE, c.rule); }).concat(j && !j.ok ? [L("судья: ", "judge: ") + (lang === "ru" ? j.note_ru : j.note_en)] : []).join("; ")) + "</p>" : "") +
+        "</span>" + (r.passed ? ok : no) + '</summary><div class="ev-in"><div class="ev-rules"><ul>' + list + "</ul>" + (j ? "<p><b>" + L("Судья: ", "Judge: ") + j.tone + L(" из 5", " of 5") + ".</b> " + esc(lang === "ru" ? j.note_ru : j.note_en) + "</p>" : "") + '</div><div class="ev-talk">' +
+        r.turns.map(function (x) { return '<div class="msg"><span class="by">' + L("Клиент", "Client") + ", " + esc(chan(x.channel)) + "</span>" + esc(x.in) + '</div><div class="msg msg--agent"><span class="by">' + L("Агент", "Agent") + ", " + secs(x.ms) + "</span>" + rich(x.out) + "</div>"; }).join("") + "</div></div></details></li>";
+    }).join("");
+    $("main").innerHTML = '<div class="ev-grid">' + panel("p-goal", L("Цели продажи", "Sales targets"), '<ul class="goals">' + goal.map(function (g) { return "<li><span>" + g[0] + "<small>" + g[2] + "</small></span><strong" + (g[3] === false ? ' class="miss"' : "") + ">" + esc(g[1]) + (g[3] === null ? "" : '<em>' + (g[3] ? L("выполнена", "met") : L("не выполнена", "missed")) + "</em>") + "</strong></li>"; }).join("") + '</ul><p class="foot-p">' + L("Прогон ", "Run ") + when(E.at) + L(", модель ", ", model ") + "<code>" + esc(E.model) + "</code>. " + L("В итоге последний проход каждого разговора, поэтому это проверка на ошибки, а не статистика.", "Shown is the latest pass of each conversation, so this is a check for mistakes, not statistics.") + (new Set(E.scenarios.map(function (r) { return r.at; })).size > 1 ? " " + L("Проходы были в разное время: после исправлений повторяли только нужные разговоры.", "The passes ran at different times: after fixes only the affected conversations were repeated.") : "") + "</p>") + panel("p-ev", L("Разговоры", "Conversations"), '<ul class="stack">' + rows + "</ul>") + "</div>";
+  }
+  var openE = {};
+
   function draw() {
-    chrome(); ({ how: drawHow, trick: drawTrick, trace: drawTrace })[view]();
+    chrome(); ({ how: drawHow, trick: drawTrick, trace: drawTrace, evals: drawEvals })[view]();
     document.title = document.querySelector("h1").textContent + " · BlueWhite Sales Agent (demo)";
   }
   document.addEventListener("click", function (e) {
@@ -298,10 +343,11 @@
     else if (b.id === "fresh") { store("bw_trick", newSid()); T.last = T.err = T.id = null; drawTrick(); }
   });
   document.addEventListener("submit", function (e) { if (e.target.id === "own") { e.preventDefault(); attack($("own-t").value, null); } });
-  document.addEventListener("toggle", function (e) { if (e.target.dataset && e.target.dataset.n) openL[e.target.dataset.n] = e.target.open; }, true);
+  document.addEventListener("toggle", function (e) { if (e.target.dataset && e.target.dataset.n) openL[e.target.dataset.n] = e.target.open; if (e.target.dataset && e.target.dataset.s) openE[e.target.dataset.s] = e.target.open; }, true);
   window.addEventListener("hashchange", function () { sel = location.hash.slice(1) || null; if (view === "trace") drawTrace(); });
   draw();
   if (view === "how") api("/how").then(function (d) { H = d; draw(); }, function (e) { $("main").innerHTML = fail(e); });
+  if (view === "evals") api("/evals").then(function (d) { E = d; draw(); }, function (e) { if (e.code === 404) { E = false; draw(); } else $("main").innerHTML = fail(e); });
   if (view === "trick") api("/trick").then(function (d) { A = d.attacks; draw(); }, function (e) { $("main").innerHTML = fail(e); });
   if (view === "trace") { loadTrace().then(function () { document.title = document.querySelector("h1").textContent + " · BlueWhite Sales Agent (demo)"; }); setInterval(function () { if (!document.hidden) loadTrace(true); }, 10000); }
 })();

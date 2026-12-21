@@ -20,7 +20,7 @@ from app import agent, auth, autopilot, guards, identity, llm, tools
 from app.db import session
 from app.models import ChannelLink, KbChunk, KbDocument, Lead, Message, Trace
 from app.settings import ROOT, get_settings
-from jobs import simulator
+from jobs import evals, simulator
 
 router = APIRouter()
 TRICK = "trick"                      # leads.demo у лидов со страницы атак: внешние системы для них ненастоящие
@@ -309,7 +309,17 @@ def how():
                 "example": {"lead_id": found.lead_id, "turn": example[0]} if example else None}
 
 
+@router.get("/api/evals")
+def evals_result():
+    """Итог последнего прогона: разговоры вымышленных компаний, поэтому видно всем."""
+    res = evals.load()
+    if res is None:
+        raise HTTPException(404, "no run yet")
+    return res
+
+
 @router.get("/how")
+@router.get("/evals")
 @router.get("/trick")
 @router.get("/trace")
 @router.get("/trace/{lead_id}")
