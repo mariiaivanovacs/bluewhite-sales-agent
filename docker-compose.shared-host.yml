@@ -1,0 +1,46 @@
+# Поверх docker-compose.yml на сервере, где живут и другие проекты (docs/staging.md).
+# Наружу смотрит только api на 127.0.0.1, дальше Caddy с паролем. База, n8n и тестовая почта портов не открывают.
+x-log: &log
+  driver: json-file
+  options: { max-size: 10m, max-file: "3" }
+x-stand: &stand
+  restart: unless-stopped
+  logging: *log
+  mem_limit: 400m
+  environment:
+    DATABASE_URL: postgresql+psycopg://bw:${DB_PASSWORD:?run deploy/stand.sh init}@db:5432/bw
+    N8N_WEBHOOK_SECRET: ${N8N_WEBHOOK_SECRET:?run deploy/stand.sh init}
+    PUBLIC_BASE_URL: ${PUBLIC_BASE_URL:?set it in stand.conf}
+    TELEGRAM_BOT_USERNAME: ${TELEGRAM_BOT_USERNAME:-}
+    LLM_DAILY_SPEND_LIMIT_USD: ${LLM_DAILY_SPEND_LIMIT_USD:-2}
+services:
+  db:
+    restart: unless-stopped
+    logging: *log
+    mem_limit: 512m
+    ports: !reset []
+  n8n:
+    restart: unless-stopped
+    logging: *log
+    mem_limit: 800m
+    ports: !reset []
+    environment:
+      N8N_ENCRYPTION_KEY: ${N8N_ENCRYPTION_KEY:?run deploy/stand.sh init}
+      BW_WEBHOOK_SECRET: ${N8N_WEBHOOK_SECRET:?run deploy/stand.sh init}
+  api:
+    <<: *stand
+    mem_limit: 600m
+    ports: !override ["127.0.0.1:${API_PORT:-8160}:8160"]
+  bot: *stand
+  manager-bot: *stand
+  jobs: *stand
+  mail: *stand
+  mailserver:
+    restart: unless-stopped
+    logging: *log
+    mem_limit: 400m
+    ports: !reset []
+networks:
+  default:
+    ipam:   # приложение доверяет X-Forwarded-For только из 172.16.0.0/12 (app/auth.py), поэтому подсеть закреплена
+      config: [{ subnet: "${STAND_SUBNET:-172.30.160.0/24}" }]

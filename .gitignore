@@ -9,3 +9,7 @@ data/kb_raw/
 # внутренние документы (план отклика), не публикуем
 docs/BUILD_PLAN.md
 docs/bluewhite_proposal_v2.md
+
+# настройки и маршрут конкретного сервера
+deploy/local/
+stand.conf

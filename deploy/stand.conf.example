@@ -1,0 +1,12 @@
+# Настройки стенда без секретов. Скопировать в deploy/local/stand.conf и заполнить.
+PUBLIC_BASE_URL=https://stand.example.com
+TELEGRAM_BOT_USERNAME=
+MANAGER_CHAT_ID=
+CALENDAR_MODE=n8n
+CRM_MODE=mock
+MESSENGER_MODE=telegram
+MAIL_MODE=local
+MAIL_POLL_SECONDS=10
+LLM_DAILY_SPEND_LIMIT_USD=2
+# последний день работы, дальше стенд выключится сам
+STAND_UNTIL=2030-01-01
