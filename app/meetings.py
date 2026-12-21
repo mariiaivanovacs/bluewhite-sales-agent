@@ -57,6 +57,12 @@ def label(start: datetime, tz: str, lang: str) -> str:
     return f"{WD['en'][t.weekday()]} {t.day} {MON['en'][t.month - 1]}, {t:%H:%M} ({city} time)"
 
 
+def within(starts: list[datetime], tz: str, after: tuple[int, int] | None, before: tuple[int, int] | None) -> list[datetime]:
+    """«После обеда», «до 12»: только слоты, которые начинаются в этом промежутке по времени лида."""
+    z = ZoneInfo(tz)
+    return [s for s in starts if (after or (0, 0)) <= s.astimezone(z).timetuple()[3:5] < (before or (24, 0))]
+
+
 def pick(starts: list[datetime], tz: str, now: datetime, one_day: bool = False) -> list[datetime]:
     """Не больше трёх: ближайшие разные дни, около 10, 14 и 11 часов по времени лида.
     Если спросили конкретный день: начало, середина и конец свободного времени этого дня."""
@@ -121,9 +127,9 @@ def _hhmm(s: str | None) -> tuple[int, int] | None:
 
 
 def offer(lead_id: int, day: str | None = None, lang: str | None = None, now: datetime | None = None,
-          time: str | None = None) -> dict:
+          time: str | None = None, after: str | None = None, before: str | None = None) -> dict:
     """Найти и запомнить до трёх слотов. day = YYYY-MM-DD, если человек назвал день; time = HH:MM, если и время
-    (по его поясу): если оно свободно, идёт первым. Старые предложенные слоты не стираются (случай 7)."""
+    (по его поясу): если оно свободно, идёт первым. after / before = HH:MM, если назвали часть дня. Старые предложенные слоты не стираются (случай 7)."""
     now = now or datetime.now(UTC)
     with session() as db:
         lid = identity._active(db, lead_id).id
@@ -146,7 +152,12 @@ def offer(lead_id: int, day: str | None = None, lang: str | None = None, now: da
     end = start if day else start + timedelta(days=LOOKAHEAD_DAYS)
     raw = integrations.get("calendar", lead_id).free_slots(start.isoformat(), end.isoformat(), tz)
     starts = [datetime.fromisoformat(s) for s in raw]
-    chosen = pick(starts, tz, now, one_day=bool(day))
+    lo, hi = _hhmm(after), _hhmm(before)
+    fitting = within(starts, tz, lo, hi) if lo or hi else starts
+    chosen = pick(fitting, tz, now, one_day=bool(day))
+    note = ""
+    if not chosen and (lo or hi) and (chosen := pick(starts, tz, now, one_day=bool(day))):
+        note = "Nothing is free in the part of the day they asked for; these are the nearest other times. Say so."
     hm = _hhmm(time) if day else None
     if hm:
         want = next((s for s in starts if s.astimezone(ZoneInfo(tz)).timetuple()[3:5] == hm
@@ -156,10 +167,9 @@ def offer(lead_id: int, day: str | None = None, lang: str | None = None, now: da
     if not chosen and day:  # в этот день пусто: ближайшие другие дни
         raw = integrations.get("calendar", lead_id).free_slots(start.isoformat(),
                                                       (start + timedelta(days=LOOKAHEAD_DAYS)).isoformat(), tz)
-        chosen = pick([datetime.fromisoformat(s) for s in raw], tz, now)
+        rest = [datetime.fromisoformat(s) for s in raw]
+        chosen = pick(within(rest, tz, lo, hi), tz, now) or pick(rest, tz, now)
         note = "That day is fully booked; these are the nearest other times. Say so."
-    else:
-        note = ""
     with session() as db:
         old = [s for s in json.loads(facts.get("offered_slots") or "[]")
                if datetime.fromisoformat(s["start"]) > now + timedelta(minutes=30)]
@@ -176,7 +186,7 @@ def offer(lead_id: int, day: str | None = None, lang: str | None = None, now: da
     if not slots:
         return {"slots": [], "next": "No free time in the next week. Say a manager will suggest a time and call "
                                      "handoff_to_manager."}
-    return {"timezone": tz, "timezone_assumed": assumed,
+    return {"timezone": tz, "timezone_assumed": assumed, **({"note": note} if note else {}),
             "slots": [{"id": s["id"], "label": label(datetime.fromisoformat(s["start"]), tz, lang)} for s in slots],
             "next": " ".join(x for x in (note,
                 "Offer these times exactly as labelled (each on its own line) and ask which suits them.",
@@ -240,11 +250,7 @@ def book(lead_id: int, slot_id: str, lang: str | None = None, now: datetime | No
                 "next": "That time was just taken. Apologise in one short sentence and offer these new times. "
                         + fresh.get("next", "")}
     when = label(start, tz, lang)
-    try:
-        integrations.get("messenger", lid).send(
-            "manager", f"Встреча назначена: лид #{lid} {name}, {label(start, st.meeting_tz, 'ru')}.")
-    except Exception:
-        log.exception("manager notification about meeting failed")
+    integrations.notify_manager(f"Встреча назначена: лид #{lid} {name}, {label(start, st.meeting_tz, 'ru')}.", lid)
     at_ = emails[0]
     user, _, dom = at_.partition("@")
     return {"booked": True, "label": when, "invitation_sent_to": (user[:2] + "***@" + dom),

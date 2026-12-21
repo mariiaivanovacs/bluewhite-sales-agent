@@ -76,8 +76,8 @@ _STATUS_RU = {"sent": "уже отправлено клиенту", "sending": "
 def _denied_ru(e: Exception) -> str:
     """Причина отказа словами для менеджера."""
     s = str(e)
-    if s.startswith("price not in the price list: "):
-        return f"этой цены нет в прайсе: {s.split(': ', 1)[1]}. Уберите её или поставьте цену из прайса"
+    if s.startswith("price does not match"):
+        return f"у этой услуги в прайсе нет такой цены: {s.split(': ', 1)[1]}. Уберите её или поставьте цену из прайса"
     if "no confirmed email" in s:
         return "клиент ещё не подтвердил почту, агент просит её в чате"
     m = re.match(r"proposal is (\w+)", s)

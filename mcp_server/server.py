@@ -127,11 +127,15 @@ def build_server(p: Principal) -> MCPServer:
 
         @srv.tool(description="Find up to 3 free times for the free 30-minute call with a manager. Use only when "
                               "the call is allowed or they agreed to a call / named a day. day = YYYY-MM-DD if they "
-                              "named a day; time = HH:MM in their time zone if they named a time. Returns slots "
+                              "named a day; time = HH:MM in their time zone if they named an exact time. If they "
+                              "named a part of the day, set after / before = HH:MM: 'after lunch' after=13:00, 'in the "
+                              "morning' before=12:00, 'after 3' after=15:00, 'in the evening' after=17:00. Returns slots "
                               "with id and a ready label to show. Do NOT call it when they pick one of the times "
                               "you already offered: call calendar_book with that id.")
-        def calendar_free_slots(day: str | None = None, time: str | None = None) -> dict:
-            return call("calendar_free_slots", tools.calendar_free_slots, target(None), day=day, time=time)
+        def calendar_free_slots(day: str | None = None, time: str | None = None, after: str | None = None,
+                                before: str | None = None) -> dict:
+            return call("calendar_free_slots", tools.calendar_free_slots, target(None), day=day, time=time,
+                        after=after, before=before)
 
         @srv.tool(description="Book the slot the person chose (slot_id from calendar_free_slots results; match "
                               "their words like 'Tuesday at 14' to the offered label). "

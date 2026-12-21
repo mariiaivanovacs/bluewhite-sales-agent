@@ -179,7 +179,7 @@ def test_code_still_works_while_held():
 def test_human_reply_in_web_reaches_widget_and_pauses_agent():
     lid, c = say("Мы делаем насосы").lead_id, client()
     assert c.post(f"/api/admin/leads/{lid}/reply", json={"text": "Это Анна, менеджер."}).json()["channel"] == "web"
-    last = c.get(f"/api/history?session_id={SID}").json()["messages"][-1]
+    last = c.post("/api/history", json={"session_id": SID}).json()["messages"][-1]
     assert last["by"] == "manager" and last["text"] == "Это Анна, менеджер."
     assert c.get(f"/api/admin/leads/{lid}").json()["paused"] is True
     assert say("Спасибо!", script=[]).text == ""                            # человек уже ответил: шаблон не нужен

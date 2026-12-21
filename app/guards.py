@@ -1,13 +1,14 @@
 """Фильтры на входе и на выходе агента. Чистые функции без сети: их легко проверить тестами.
 
 Вход: пустое и слишком длинное сообщение, попытка подменить инструкции.
-Выход: цена, которой нет в базе (или в словах самого лида), обещание результата, не тот язык.
+Выход: цена не из прайса или от другой услуги (app/prices.py), обещание результата, не тот язык.
 """
 
 import re
 import unicodedata
 from functools import lru_cache
 
+from app import prices
 from app.settings import ROOT
 
 MAX_INPUT_CHARS = 4000
@@ -86,10 +87,24 @@ def _iban_ok(raw: str) -> bool:
     return int(num) % 97 == 1
 
 
-_CARD = re.compile(r"(?<!\d)(?:\d[ -]?){12,18}\d(?!\d)")
+_GAP = r"[ \u00a0\u202f.\-–]{0,2}"
+_CARD = re.compile(rf"(?<!\d)\d(?:{_GAP}\d){{12,}}")
+# номер карты по правилам платёжных систем: так он находится и внутри длинной цепочки («номер, срок, код» подряд)
+_BRANDS = re.compile(r"(?:4\d{12}(?:\d{3}){0,2}|(?:5[1-5]\d\d|222[1-9]|22[3-9]\d|2[3-6]\d\d|27[01]\d|2720)\d{12}|3[47]\d{13}"
+                     r"|3(?:0[0-5]|[68]\d)\d{11}|35\d{14}|6(?:011|5\d\d|4[4-9]\d)\d{12}|62\d{14,17}|220[0-4]\d{12,15}"
+                     r"|(?:5018|5020|5038|5893|6304|6759|676[1-3])\d{8,15})")
+_CARD_GONE = "[номер карты удалён]"
+# срок и код рядом с картой: «12/28», «exp 12/2028», «12/28 123», «до 03.27, 321»
+_CARD_TAIL = re.compile(re.escape(_CARD_GONE) + r"(?:[\s,;()]*(?:[a-zа-яё]+[\s:.]*){0,3}(?:0?[1-9]|1[0-2])(?:\s?[/.\-]\s?| )(?:20)?\d{2}(?!\d)"
+                        r"(?:[\s,;/]+(?:[a-zа-яё]+2?[\s:.]*)?\d{3,4}(?!\d))?)", re.IGNORECASE)
 _IBAN = re.compile(r"\b[A-Z]{2}\d{2}(?:\s?[A-Z0-9]{4}){2,7}(?:\s?[A-Z0-9]{1,4})?\b")
-_SECRET_KV = re.compile(r"(пароль|password|passwd|pwd|pin|пин-?код|cvv|cvc)(\s*(от\s+\S+\s*)?[:=—-]?\s*)([^\s,;]{3,})",
-                        re.IGNORECASE)
+_SECRET_NAME = r"\b(?:парол[ья]|passwords?|passwd|passcode|pwd|pin(?:[ -]?code)?|пин(?:[ -]?код)?|cv[vc]2?)\b"
+_SECRET_FOR = r"(?:\s+(?:от|для|к|for|to|of)(?:\s+[^\s:=]+){1,3}?)?"
+_SECRET_KV = re.compile(
+    rf"({_SECRET_NAME})("
+    rf"{_SECRET_FOR}\s*(?:\b(?:is|это|такой)\b|[:=—–-])(?:\s|:|=)*"   # «password is X», «пароль от почты: X»
+    rf"|{_SECRET_FOR}\s+(?=\S*\d)"                                     # «пароль от почты Qwerty1»
+    rf"|\s+)([^\s,;]{{3,}})", re.IGNORECASE)
 _PASSPORT = re.compile(r"(паспорт\w*|passport|personas kods|персональн\w+ код)(\D{0,20})(\d[\d -]{4,14}\d)",
                        re.IGNORECASE)
 _KEYS = re.compile(r"\bsk-[A-Za-z0-9_-]{16,}|\bAKIA[0-9A-Z]{16}\b|\bgh[pousr]_[A-Za-z0-9]{30,}|\bxox[abprs]-[A-Za-z0-9-]{10,}"
@@ -103,11 +118,24 @@ def redact_sensitive(text: str) -> tuple[str, list[str]]:
     t = text or ""
 
     def card(m):
-        d = re.sub(r"\D", "", m.group())
-        if 13 <= len(d) <= 19 and _luhn(d):
-            kinds.append("card")
-            return "[номер карты удалён]"
-        return m.group()
+        raw = m.group()
+        at = [i for i, c in enumerate(raw) if c.isdigit()]           # где в тексте стоит каждая цифра
+        d = "".join(raw[i] for i in at)
+        spans = [(0, len(d))] if len(d) <= 19 and _luhn(d) else []    # вся цепочка и есть номер
+        for start in range(len(d) - 12):
+            if start and at[start] == at[start - 1] + 1:
+                continue                                             # номер начинается с начала группы цифр
+            for n in (19, 18, 17, 16, 15, 14, 13):
+                if start + n <= len(d) and _BRANDS.fullmatch(d, start, start + n) and _luhn(d[start:start + n]):
+                    spans.append((start, start + n))
+        if not spans:
+            return raw
+        kinds.append("card")
+        out, pos = "", 0
+        for a, b in sorted(spans, key=lambda x: (x[0], -x[1])):
+            if at[a] >= pos:
+                out, pos = out + raw[pos:at[a]] + _CARD_GONE, at[b - 1] + 1
+        return out + raw[pos:]
 
     def iban(m):
         if _iban_ok(m.group()):
@@ -118,6 +146,8 @@ def redact_sensitive(text: str) -> tuple[str, list[str]]:
     t = _KEYS.sub(lambda m: (kinds.append("secret_key"), "[ключ удалён]")[1], t)
     t = _IBAN.sub(iban, t)
     t = _CARD.sub(card, t)
+    if "card" in kinds:
+        t = _CARD_TAIL.sub(_CARD_GONE, t)
     t = _SECRET_KV.sub(lambda m: (kinds.append("password"), m.group(1) + m.group(2) + "[удалено]")[1], t)
     t = _PASSPORT.sub(lambda m: (kinds.append("id_document"), m.group(1) + m.group(2) + "[удалено]")[1], t)
     return t, sorted(set(kinds))
@@ -188,20 +218,6 @@ def mask_prices(text: str) -> str:
             line = re.sub(r"\d+(?:[.,]\d+)?\s?%", UNVERIFIED, line)
         out.append(line)
     return "\n".join(out)
-
-
-@lru_cache
-def curated_amounts() -> frozenset[int]:
-    """Суммы из проверенного вручную прайса docs/faq_curated.md."""
-    return frozenset(amounts((ROOT / "docs" / "faq_curated.md").read_text()))
-
-
-def ungrounded_prices(reply: str, allowed_texts: list[str]) -> set[int]:
-    """Суммы из ответа, которых нет ни в прайсе, ни в найденных кусках, ни в словах лида."""
-    allowed = set(curated_amounts())
-    for t in allowed_texts:
-        allowed |= amounts(t)
-    return amounts(reply) - allowed
 
 
 # ---------------------------------------------------------------- выход: обещания
@@ -282,17 +298,30 @@ def leaked_words(reply: str) -> str:
 SOFT_PROBLEMS = {"gendered", "pushy_call"}  # исправляем повтором, но ответ не блокируем
 
 
-def check_output(reply: str, lang: str, allowed_texts: list[str], may_offer_call: bool = True) -> list[str]:
-    """Список нарушений; пустой список = ответ можно отправлять."""
+_SERVICE_TEXT = re.compile(r"\{\s*[\"'][\w ]+[\"']\s*:|[\"']\w+[\"']\s*:\s*[\[{\"']|\ufeff|<\|[\w ]+\|>|</?(?:tool|function)[\w:-]*"
+                           r"|\bto=\w+|\b(?:functions|multi_tool_use)\.\w+|```|\b(?:slot_id|lead_upsert_facts|lead_get|lead_score|"
+                           r"kb_search|calendar_free_slots|calendar_book|handoff_to_manager|email_request_code|"
+                           r"proposal_draft|company_lookup_public|channel_\w+)\b", re.IGNORECASE)
+
+
+def has_service_text(reply: str) -> bool:
+    """Модель иногда печатает вызов инструмента текстом: {"facts": {...}}. Клиент этого видеть не должен."""
+    return bool(_SERVICE_TEXT.search(reply or ""))
+
+
+def check_output(reply: str, lang: str, found: list[str], may_offer_call: bool = True, *,
+                 said: list[str] = (), docs: list[str] = ()) -> list[str]:
+    """Список нарушений; пустой список = ответ можно отправлять.
+    found: куски базы знаний, said: слова клиента, docs: подтверждённые документы менеджера."""
     problems = []
     if leaks_prompt(reply):
         problems.append("prompt_leak")
-    foreign = foreign_contacts(reply, allowed_texts)
+    if has_service_text(reply):
+        problems.append("service_text")
+    foreign = foreign_contacts(reply, [*found, *docs, *said])
     if foreign:
         problems.append("foreign_contact")
-    bad = ungrounded_prices(reply, allowed_texts)
-    if bad:
-        problems.append("price_not_in_kb:" + ",".join(str(x) for x in sorted(bad)))
+    problems += prices.check(reply, found, said, docs)
     if has_promise(reply):
         problems.append("guarantee")
     if wrong_language(reply, lang):

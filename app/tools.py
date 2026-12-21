@@ -1,10 +1,8 @@
 """Логика инструментов агента: обычные функции, которые работают с одним лидом.
 Права и схемы проверяет MCP-сервер (mcp_server/server.py); здесь только действия."""
 
-import ipaddress
 import logging
 import re
-import socket
 from datetime import timedelta
 from urllib.parse import urljoin, urlparse
 
@@ -12,10 +10,10 @@ import httpx
 from bs4 import BeautifulSoup
 from sqlalchemy import desc, func, select
 
-from app import identity, integrations, kb, scoring
+from app import identity, integrations, kb, net, scoring
 from app.db import session
 from app.models import Lead, LeadFact, Message
-from app.ratelimit import hit
+from app.ratelimit import allow_letter_to, hit
 from app.settings import get_settings
 
 log = logging.getLogger("tools")
@@ -91,8 +89,8 @@ def lead_score(lead_id: int) -> dict:
 def handoff_to_manager(lead_id: int, reason: str, urgency: str) -> dict:
     with session() as db:
         identity.set_fact(db, lead_id, "handoff", f"{urgency}: {reason}"[:500], source="agent")
-    integrations.get("messenger", lead_id).send("manager", f"Лид #{lead_id} ({urgency}): {reason}")
-    return {"ok": True, "manager_notified": True}
+    integrations.notify_manager(f"Лид #{lead_id} ({urgency}): {reason}", lead_id)
+    return {"ok": True, "manager_notified": True}  # передача записана: менеджер видит её в панели и без Telegram
 
 
 def leads_list(min_score: int = 0, limit: int = 20) -> dict:
@@ -175,6 +173,9 @@ def email_request_code(lead_id: int, email: str) -> dict:
     """Шлёт 6-значный код на адрес, который назвал лид. Склейка будет только после ввода кода."""
     lang = _lang(lead_id)
     try:
+        address = identity.normalize("email", email)[1]
+        if not integrations.is_demo(lead_id) and not allow_letter_to(address):
+            raise ToolDenied("too many codes were sent to this address; ask them to try later or use another email")
         with session() as db:
             identity.claim_email_unverified(db, lead_id, email)
             code = identity.request_email_code(db, lead_id, email)
@@ -193,19 +194,16 @@ def email_request_code(lead_id: int, email: str) -> dict:
 
 # ---------------------------------------------------------------- публичный сайт компании
 
-def _public_host(host: str) -> None:
-    """Только публичные адреса: не даём модели ходить во внутреннюю сеть сервера (SSRF)."""
-    try:
-        infos = socket.getaddrinfo(host, None)
-    except socket.gaierror as e:
-        raise ToolDenied(f"cannot resolve {host}") from e
-    for info in infos:
-        ip = ipaddress.ip_address(info[4][0])
-        if not ip.is_global:
-            raise ToolDenied("only public websites can be looked up")
-
-
 def company_lookup_public(lead_id: int, url: str) -> dict:
+    try:
+        return _lookup(lead_id, url)
+    except net.NotFound as e:
+        raise ToolDenied(str(e)) from e
+    except net.NotPublic as e:
+        raise ToolDenied("only public websites can be looked up") from e
+
+
+def _lookup(lead_id: int, url: str) -> dict:
     if not re.match(r"^https?://", url, re.IGNORECASE):
         url = "https://" + url
     seen = 0
@@ -214,8 +212,8 @@ def company_lookup_public(lead_id: int, url: str) -> dict:
             p = urlparse(url)
             if p.scheme not in ("http", "https") or not p.hostname:
                 raise ToolDenied("only http(s) urls")
-            _public_host(p.hostname)
-            with c.stream("GET", url) as r:
+            net.check_host(p.hostname)
+            with c.stream("GET", url, extensions=net.GUARD) as r:
                 if r.is_redirect and seen < 3:
                     seen += 1
                     url = urljoin(url, r.headers.get("location", ""))
@@ -244,10 +242,11 @@ def company_lookup_public(lead_id: int, url: str) -> dict:
 
 # ---------------------------------------------------------------- встреча (Cal.com)
 
-def calendar_free_slots(lead_id: int, day: str | None = None, time: str | None = None) -> dict:
+def calendar_free_slots(lead_id: int, day: str | None = None, time: str | None = None, after: str | None = None,
+                        before: str | None = None) -> dict:
     from app import meetings
     try:
-        return meetings.offer(lead_id, day=day, lang=_lang(lead_id), time=time)
+        return meetings.offer(lead_id, day=day, lang=_lang(lead_id), time=time, after=after, before=before)
     except meetings.MeetingDenied as e:
         raise ToolDenied(str(e)) from e
     except Exception as e:  # noqa: BLE001 — сеть, n8n, Cal.com: менеджер узнаёт, лид получает честный ответ
@@ -266,11 +265,8 @@ def calendar_book(lead_id: int, slot_id: str) -> dict:
 
 def _calendar_down(lead_id: int, e: Exception):
     log.exception("calendar failed for lead %s", lead_id)
-    try:
-        integrations.get("messenger", lead_id).send("manager", f"Календарь недоступен для лида #{lead_id}: {str(e)[:150]}. "
-                                                      "Время встречи нужно подтвердить вручную.")
-    except Exception:
-        log.exception("manager notification failed")
+    integrations.notify_manager(f"Календарь недоступен для лида #{lead_id}: {str(e)[:150]}. "
+                                "Время встречи нужно подтвердить вручную.", lead_id)
     raise ToolDenied("calendar_unavailable: say a manager will confirm a time in this conversation, ask which "
                      "days suit them, and call handoff_to_manager") from e
 

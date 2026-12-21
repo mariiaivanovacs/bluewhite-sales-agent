@@ -270,5 +270,40 @@ def test_widget_history_keeps_slot_buttons_and_meeting_card(_cal):
     lid = lead(ext="sess-meet-hist-000001")
     _save_reply(lid, "web", Reply("Выберите время ниже", lid, slots=[{"id": "1", "label": "вт, 22 дек, 14:00"}]))
     _save_reply(lid, "web", Reply("Готово", lid, meeting={"label": "вт, 22 дек, 14:00", "url": None}))
-    msgs = TestClient(app, headers={"X-BW-Panel": "1"}).get("/api/history", params={"session_id": "sess-meet-hist-000001"}).json()["messages"]
+    msgs = TestClient(app, headers={"X-BW-Panel": "1"}).post("/api/history", json={"session_id": "sess-meet-hist-000001"}).json()["messages"]
     assert msgs[-2]["slots"][0]["label"] == "вт, 22 дек, 14:00" and msgs[-1]["meeting"]["label"]
+
+
+# ---------------------------------------------------------------- часть дня: «после обеда», «до 12»
+
+def _hours(monkeypatch, starts, **kw):
+    monkeypatch.setattr(integrations.get("calendar"), "free_slots", lambda *a: [s.isoformat() for s in starts])
+    lid = lead(**kw.pop("facts", {}))
+    out = meetings.offer(lid, now=MON_8, lang="en", **kw)
+    return [s["label"].split(", ")[1][:5] for s in out["slots"]], out
+
+
+@pytest.mark.parametrize("kw,ok", [
+    ({"day": "2026-12-22", "after": "13:00"}, lambda h: h >= 13), ({"day": "2026-12-22", "before": "12:00"}, lambda h: h < 12),
+    ({"after": "13:00"}, lambda h: h >= 13), ({"after": "11:00", "before": "14:00"}, lambda h: 11 <= h < 14),
+])
+def test_part_of_day_is_respected(monkeypatch, kw, ok):
+    starts = [at(d, h, m) for d in (22, 23, 24) for h in range(9, 17) for m in (0, 30)]
+    got, out = _hours(monkeypatch, starts, **kw)
+    assert len(got) == 3 and all(ok(int(h[:2])) for h in got) and "nearest" not in out.get("next", "")
+
+
+def test_part_of_day_uses_their_time_zone(monkeypatch):
+    got, _ = _hours(monkeypatch, [at(22, h) for h in range(9, 17)], day="2026-12-22", after="13:00",
+                    facts={"timezone": "Europe/London"})
+    assert got == ["13:00", "14:00"]        # в Риге это 15 и 16 часов
+
+
+def test_nothing_in_that_part_of_day_offers_nearest_and_says_so(monkeypatch):
+    got, out = _hours(monkeypatch, [at(22, 9), at(22, 10)], day="2026-12-22", after="13:00")
+    assert got == ["09:00", "10:00"] and "Say so" in out["next"]
+
+
+def test_unreadable_part_of_day_is_ignored(monkeypatch):
+    got, _ = _hours(monkeypatch, [at(22, 9), at(22, 15)], day="2026-12-22", after="lunch")
+    assert got == ["09:00", "15:00"]

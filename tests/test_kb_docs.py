@@ -7,7 +7,7 @@ import httpx
 import pytest
 from fastapi.testclient import TestClient
 
-from app import guards, kb, kb_docs, tools
+from app import guards, kb, kb_docs, net, prices, tools
 from app.main import app
 from tests.test_kb import PAGES, E
 
@@ -53,10 +53,10 @@ def test_upload_is_found_and_price_opens_only_after_verified(c):
     assert r["chunks"] == 1 and r["has_prices"]
     text = tools.kb_search(Q)["chunks"][0]["text"]
     assert guards.UNVERIFIED in text and "777" not in text and "5 рабочих дней" in text
-    assert guards.ungrounded_prices("Аудит стоит 777 €", [text]) == {777}
+    assert prices.check("SEO-аудит стоит 777 €", docs=[text])
     c.put(f"/api/admin/kb/{r['id']}/verified", json={"verified": True})
     text = tools.kb_search(Q)["chunks"][0]["text"]
-    assert "777 евро" in text and not guards.ungrounded_prices("Аудит стоит 777 €", [text])
+    assert "777 евро" in text and not prices.check("SEO-аудит стоит 777 €", docs=[text])
     c.put(f"/api/admin/kb/{r['id']}/verified", json={"verified": False})
     assert "777" not in tools.kb_search(Q)["chunks"][0]["text"]
 
@@ -128,7 +128,7 @@ def web(monkeypatch, pages, ips=None):
         return pages[str(req.url)]
     real = httpx.Client
     monkeypatch.setattr(kb_docs.httpx, "Client", lambda **k: real(transport=httpx.MockTransport(handler), **k))
-    monkeypatch.setattr(kb_docs.socket, "getaddrinfo",
+    monkeypatch.setattr(net.socket, "getaddrinfo",
                         lambda h, p: [(0, 0, 0, "", ((ips or {}).get(h, "93.184.216.34"), 0))])
 
 

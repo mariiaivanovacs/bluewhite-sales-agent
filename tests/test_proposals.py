@@ -170,7 +170,6 @@ def test_case12_rejected_sends_nothing_and_agent_knows():
 
 
 def test_price_detection():
-    assert proposals.prices_in("от 1 200 €/мес и 350 € разово, 1900 EUR") == {1200, 350, 1900}
     assert proposals.bad_prices("Итого 1 550 € разово", ["website", "seo_audit"]) == {1550}
     assert proposals.bad_prices("Итого 900 €", ["website", "seo_audit"]) == set()   # сумма выбранных услуг
 
@@ -209,7 +208,7 @@ def test_widget_shows_summary_not_whole_letter():
     from app.main import app
     lid = lead(ext="sess-prop-widget-000001")
     proposals.send(proposals.draft(lid, ["seo_audit"])["proposal_id"], "panel")
-    msgs = TestClient(app, headers={"X-BW-Panel": "1"}).get("/api/history", params={"session_id": "sess-prop-widget-000001"}).json()["messages"]
+    msgs = TestClient(app, headers={"X-BW-Panel": "1"}).post("/api/history", json={"session_id": "sess-prop-widget-000001"}).json()["messages"]
     assert "Отправили предложение" in msgs[-1]["text"] and not any("Здравствуйте" in m["text"] for m in msgs)
 
 
@@ -299,7 +298,7 @@ def test_edit_without_subject_line_keeps_old_subject(mgr):
 def test_edit_bad_price_is_refused_and_editing_goes_on(mgr):
     pid = proposals.draft(lead(), ["cold_email"])["proposal_id"]
     mgr.press("edit", pid)
-    assert "999 €" in mgr.say(GOOD.replace("1 200", "999")) and not prop(pid)[3]
+    assert "такой цены: 999" in mgr.say(GOOD.replace("1 200", "999")) and not prop(pid)[3]
     assert "Сохранено" in mgr.say(GOOD)
 
 
@@ -344,3 +343,35 @@ def test_card_shows_the_whole_letter(mgr):
     proposals.save(pid, "Тема", GOOD + "\n" + "Подробности этапа. " * 120 + "КОНЕЦ")
     proposals._notify_manager(pid)
     assert "КОНЕЦ" in cards()[-1]["text"]
+
+
+# ---------------------------------------------------------------- цена вместе с услугой
+
+def test_every_catalog_proposal_passes_its_own_price_check():
+    ids = list(proposals.catalog())
+    combos = [[a] for a in ids] + [[a, b] for a in ids for b in ids if a != b]
+    for lang in ("ru", "en"):
+        for services in combos:
+            subj, body, *_ = proposals.render(lang, "Анна", {"company": "Nordpump"}, services, "20 заявок в месяц")
+            assert proposals.bad_prices(subj + "\n" + body, services) == set(), (lang, services)
+
+
+@pytest.mark.parametrize("line,services,bad", [
+    ("LinkedIn Outreach под ключ — от 900 €/мес", ["linkedin_outreach"], {900}),       # цена GEO
+    ("LinkedIn Outreach под ключ — от 1 900 €/мес", ["linkedin_outreach"], {1900}),    # цена связки каналов
+    ("LinkedIn Outreach под ключ\nот 900 €/мес", ["linkedin_outreach"], {900}),
+    ("Бюджет: от 900 €/мес", ["linkedin_outreach"], {900}),
+    ("Бюджет: от 1,000 €/мес", ["linkedin_outreach"], {1000}),
+    ("Бюджет: 1200 долларов", ["linkedin_outreach"], {1200}),
+    ("AI search optimisation (GEO) — from 1 200 €/month", ["ai_search"], {1200}),
+    ("LinkedIn 1 200 €/мес, GEO 1 000 €/мес", ["linkedin_outreach", "ai_search"], {1000}),
+    ("LinkedIn 1 200 €/мес, GEO 900 €/мес. Итого 2 100 €/мес", ["linkedin_outreach", "ai_search"], set()),
+    ("LinkedIn Outreach — 1 200 €/мес\nSEO-аудит сайта — 350 € разово\nБюджет: 1 200 €/мес + 350 € разово",
+     ["linkedin_outreach"], set()),                                                    # менеджер добавил услугу
+    ("LinkedIn Outreach — 1 200 €/мес\nдополнительный профиль LinkedIn 400 €/мес\nИтого 1 600 €/мес",
+     ["linkedin_outreach"], set()),
+    ("LinkedIn и email — от 1 900 €/мес", ["linkedin_email"], set()),
+    ("20 встреч в месяц, 300 контактов", ["linkedin_outreach"], set()),
+])
+def test_price_is_checked_with_its_service(line, services, bad):
+    assert proposals.bad_prices(line, services) == bad

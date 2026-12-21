@@ -1,0 +1,50 @@
+# Какая цена к какой услуге относится. По этому списку выходной фильтр сверяет ответ агента (app/prices.py).
+# Суммы те же, что в docs/faq_curated.md и config/services.yaml: расхождение ловит tests/test_prices.py.
+# words: как услугу называют в разговоре. needs: цена верна, только если рядом названо это условие.
+# unit: month | once; пусто = единица в словах не проверяется. hides: общая услуга, которую заменяет эта.
+services:
+  pair:
+    words: 'linked\s?in\W{1,6}(?:(?:и|and|plus|with|вместе с)\W{1,3})?(?:холодн\w*\W+|cold\W+)?(?:e-?mail|письм|рассыл)|(?:e-?mail|письм\w*|рассыл\w*)\W{1,6}(?:(?:и|and|plus|with)\W{1,3})?linked\s?in|оба канала|both channels'
+    not_words: 'кажд|\beach\b|per channel|за один|одного канала|one channel'
+    hides: [leadgen]
+    prices: [{eur: 1900, unit: month}]
+  leadgen:
+    words: 'linked\s?in|лидоген|lead\s?gen|cold\s+e-?mail|холодн\w*\s+(?:письм|рассыл|e-?mail)|e-?mail[\s-]+(?:outreach|рассыл|campaign)|outreach|аутрич|один канал|one channel|single channel|профил\w+ отправител|sender profile'
+    prices:
+      - {eur: 1200, unit: month}
+      - {eur: 1900, unit: month}
+      - {eur: 400, unit: month, needs: 'дополнительн|ещё один|второй профил|additional|extra|second'}
+      - {eur: 850, unit: once, needs: 'diy|самостоят|сами\b|своими силами|yourself|in-house|сесси|session'}
+  ai_sdr:
+    words: '\bai[\s-]?sdr\b|ии[\s-]sdr'
+    prices: [{eur: 2500, unit: once}]
+  geo:
+    words: '\bgeo\b|ai[\s-]?(?:search|поиск)|нейросет|chatgpt|perplexity|gemini'
+    hides: [seo, site]
+    prices: [{eur: 900, unit: month}]
+  seo_audit:
+    words: '(?:seo|сео)[\s-]*(?:аудит|audit)|(?:аудит|audit)\w*\s+(?:сайта|website|site)'
+    hides: [seo, site]
+    prices: [{eur: 350, unit: once}]
+  seo:
+    words: '\bseo\b|\bсео\b'
+    hides: [site]
+    prices: [{eur: 350}, {eur: 750}, {eur: 1000}]
+  shop:
+    words: 'интернет[\s-]магазин|online (?:shop|store)|e-?commerce'
+    hides: [site]
+    prices: [{eur: 1200, unit: once}]
+  multipage:
+    words: 'многостранич|multi-?page'
+    hides: [site]
+    prices: [{eur: 550, unit: once}]
+  landing:
+    words: 'одностранич|лендинг|landing|one-?page|single-?page|визитк'
+    hides: [site]
+    prices: [{eur: 300, unit: once}]
+  site:
+    words: '\bсайт(?!\w*\s+(?:агентства|blue))|website'
+    prices: [{eur: 300, unit: once}, {eur: 550, unit: once}, {eur: 1200, unit: once}]
+  copy:
+    words: 'копирайт|copywrit|за 1\s?000 знаков|1,?000 characters'
+    prices: [{eur: 70}, {eur: 20}, {eur: 15}]

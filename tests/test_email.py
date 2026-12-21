@@ -8,7 +8,7 @@ from sqlalchemy import select
 from app import agent, identity, integrations, tools
 from app.db import session
 from app.llm import LLM
-from app.models import EmailMessage, Lead
+from app.models import EmailMessage, Lead, Message
 from channels import email as ch
 from tests.fakes import FakeOpenAI, calls, fcall, message, triage
 
@@ -199,3 +199,84 @@ def test_strip_quoted():
     assert ch.strip_quoted("Да, давайте.\n--\nАнна\n") == "Да, давайте."
     assert ch.strip_quoted("Ок\n\n20 дек. 2026 г., Blue White пишет:\n> старое") == "Ок"
     assert Lead
+
+
+def test_card_and_password_in_subject_are_not_stored_or_sent_back():
+    m = inbound("pay@client.example", "Оплатите с карты", subject="Карта 4242 4242 4242 4242 12/28, пароль: Qwerty99")
+    assert ch.process(m, llm=reply_llm()) == "new_lead"
+    with session() as db:
+        saved = " ".join(f"{e.subject} {e.body}" for e in db.scalars(select(EmailMessage)))
+        saved += " ".join(x.text for x in db.scalars(select(Message)))
+    for text in (saved, mails()[-1]["subject"], mails()[-1]["body"]):
+        assert "4242" not in text and "12/28" not in text and "Qwerty99" not in text
+    assert mails()[-1]["subject"].startswith("Re: Карта [номер карты удалён]")
+
+
+# ---------------------------------------------------------------- письмо не теряется при сбое
+
+def _broken(monkeypatch, times):
+    real, n = agent.handle, {"n": 0}
+
+    def flaky(*a, **k):
+        n["n"] += 1
+        if n["n"] <= times:
+            raise RuntimeError("db hiccup")
+        return real(*a, **k)
+    monkeypatch.setattr(agent, "handle", flaky)
+
+
+def test_letter_survives_a_crash_and_is_answered_on_the_next_poll(monkeypatch):
+    box = integrations.get("mailer")
+    box.inbox += [inbound("bob@acme.example", "Нужен SEO-аудит", subject="SEO"),
+                  inbound("eva@other.example", "Сколько стоит GEO?", subject="GEO")]
+    _broken(monkeypatch, 1)
+    assert ch.poll_once(llm=reply_llm()) == ["error", "new_lead"]   # второе письмо не ждёт первого
+    assert len(box.inbox) == 1                                       # первое осталось непрочитанным
+    with session() as db:
+        saved = db.scalar(select(EmailMessage).where(EmailMessage.address == "bob@acme.example"))
+        assert saved.status == "received" and "SEO-аудит" in saved.body
+    notes = [kw["text"] for _, kw in integrations.get("messenger").calls]
+    assert any("bob@acme.example" in t and "Попробую ещё раз" in t for t in notes)
+    assert ch.poll_once(llm=reply_llm()) == ["new_lead"] and not box.inbox
+    assert [m["to"] for m in mails()] == ["eva@other.example", "bob@acme.example"]
+    assert ch.poll_once(llm=reply_llm()) == []
+
+
+def test_letter_that_always_fails_goes_to_a_person_after_three_tries(monkeypatch):
+    box = integrations.get("mailer")
+    box.inbox.append(inbound("bob@acme.example", "Нужен SEO-аудит", subject="SEO"))
+    integrations.get("messenger").calls.clear()
+    _broken(monkeypatch, 99)
+    assert [ch.poll_once(llm=reply_llm()) for _ in range(4)] == [["error"], ["error"], ["error"], []]
+    notes = [kw["text"] for _, kw in integrations.get("messenger").calls]
+    assert len(notes) == 2 and "вручную" in notes[-1]
+    with session() as db:
+        assert db.scalar(select(EmailMessage.status)) == "error"
+
+
+def test_gmail_marks_read_only_after_saving(monkeypatch):
+    """Настоящий ящик: читаем без пометки «прочитано», помечаем отдельным шагом; тема в base64 раскодирована."""
+    from types import SimpleNamespace
+
+    from app.integrations import gmail
+    raw = (b"From: Bob <bob@acme.example>\r\nSubject: =?utf-8?B?0JrQsNGA0YLQsCA0MjQyNDI0MjQyNDI0MjQyIDEyLzI4?=\r\n"
+           b"Message-ID: <a@acme.example>\r\n\r\nHello")
+    log = []
+
+    class Box:
+        def __init__(self, *a, **k): ...
+        def __enter__(self): return self
+        def __exit__(self, *a): ...
+        def login(self, *a): ...
+        def select(self, *a): ...
+
+        def uid(self, cmd, *a):
+            log.append((cmd, *a))
+            return "OK", [b"7 9"] if cmd == "SEARCH" else [(b"1 (UID 7 BODY[]", raw), b")"] if a[0] == b"7" else [None]
+    monkeypatch.setattr(gmail.imaplib, "IMAP4_SSL", Box)
+    g = gmail.GmailMailer(SimpleNamespace(mail_address="a@b.c", mail_app_password="x", mail_display_name="n"))
+    got = g.fetch_unseen()
+    assert len(got) == 1 and ch._subject(got[0]) == "Карта [номер карты удалён]"
+    assert all(c[0] != "STORE" and "RFC822" not in str(c) for c in log)
+    g.mark_seen(got)
+    assert log[-1] == ("STORE", "7", "+FLAGS", "(\\Seen)")

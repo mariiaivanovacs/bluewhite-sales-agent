@@ -15,6 +15,7 @@ import logging
 import re
 import time
 import uuid
+from email.header import decode_header, make_header
 from email.message import EmailMessage as Mime
 from email.message import Message as MimeMessage
 from email.utils import make_msgid, parseaddr
@@ -37,6 +38,9 @@ SUBJECT = {"ru": "Blue White Agency: ваш запрос", "en": "Blue White Age
 ROBOT_SENDERS = re.compile(r"^(mailer-daemon|postmaster|no-?reply|do-?not-?reply|bounce)", re.IGNORECASE)
 QUOTE_START = re.compile(r"^(>|On .+ wrote:|.+ (пишет|написал[а]?):$|-{2,} ?Original Message|From: .+)", re.IGNORECASE)
 MAX_BODY = 4000
+UNFINISHED = ("received", "error")   # письмо у нас есть, но ответа на него ещё не было
+MAX_TRIES = 3
+_tries: dict[str, int] = {}          # сколько раз подряд письмо не удалось разобрать
 
 
 # ---------------------------------------------------------------- исходящие
@@ -62,7 +66,7 @@ def send_to_lead(lead_id: int, to: str, body: str, lang: str = "ru", subject: st
             s.status = "error"
             s.data["error"] = type(e).__name__
             log.exception("email to lead %s failed", lead_id)
-            integrations.get("messenger", lead_id).send("manager", f"Не ушло письмо лиду #{lead_id}: {type(e).__name__}")
+            integrations.notify_manager(f"Не ушло письмо лиду #{lead_id}: {type(e).__name__}", lead_id)
             with session() as db:
                 db.add(EmailMessage(message_id=f"<failed-{uuid.uuid4().hex}@bw>", lead_id=lead_id, direction="out",
                                     address=to.lower(), subject=subj, body=full, status="failed"))
@@ -136,6 +140,17 @@ def _msg_id(m: MimeMessage, addr: str, body: str) -> str:
     return f"<nomid-{hashlib.sha256((addr + (m.get('Date') or '') + body).encode()).hexdigest()[:32]}>"
 
 
+def _subject(m: MimeMessage) -> str:
+    """Тема без карт и паролей: она сохраняется и возвращается отправителю в «Re: …»."""
+    raw = str(m.get("Subject") or "")
+    try:
+        raw = str(make_header(decode_header(raw)))  # «=?utf-8?B?…?=» -> обычный текст, иначе проверять нечего
+    except (LookupError, ValueError):
+        pass                                        # неизвестная кодировка: оставляем как пришло
+    raw = " ".join(raw.encode("utf-8", "replace").decode().replace("\x00", "").split())
+    return guards.redact_sensitive(raw)[0]
+
+
 def _refs(m: MimeMessage) -> list[str]:
     raw = " ".join(filter(None, [m.get("References"), m.get("In-Reply-To")]))
     return re.findall(r"<[^<>\s]+>", raw)
@@ -146,7 +161,7 @@ def _remember(mid: str, addr: str, m: MimeMessage, body: str, status: str, lead_
     refs = _refs(m)
     with session() as db:
         db.add(EmailMessage(message_id=mid, lead_id=lead_id, direction="in", address=addr or "?",
-                            subject=(m.get("Subject") or "")[:300], body=guards.redact_sensitive(body)[0][:20000],
+                            subject=_subject(m)[:300], body=guards.redact_sensitive(body)[0][:20000],
                             in_reply_to=refs[-1] if refs else None, status=status, simulated=simulated))
 
 
@@ -175,7 +190,8 @@ def process(m: MimeMessage, llm=None, simulated: bool = False) -> str:
     mid = _msg_id(m, addr, raw_body)
     with span("channel", "email_in", channel="email") as s:
         with session() as db:
-            if db.get(EmailMessage, mid):
+            old = db.get(EmailMessage, mid)
+            if old and old.status not in UNFINISHED:
                 s.data["outcome"] = "duplicate"
                 return "duplicate"
         if not addr or "@" not in addr:
@@ -190,8 +206,7 @@ def process(m: MimeMessage, llm=None, simulated: bool = False) -> str:
         if not _authenticated(m, addr):
             s.status, s.data["outcome"] = "blocked", "not_authenticated"
             _remember(mid, addr, m, raw_body, "skipped:not_authenticated", None, simulated)
-            integrations.get("messenger").send("manager", f"Письмо от {addr} не прошло проверку подлинности, "
-                                                          "в разговор не добавлено.")
+            integrations.notify_manager(f"Письмо от {addr} не прошло проверку подлинности, в разговор не добавлено.")
             return "not_authenticated"
 
         refs = _refs(m)
@@ -208,20 +223,23 @@ def process(m: MimeMessage, llm=None, simulated: bool = False) -> str:
                 else:
                     outcome = "other_address_in_thread"
         text = strip_quoted(raw_body)[:MAX_BODY]
-        subject = (m.get("Subject") or "").strip()
+        subject = _subject(m)
         if outcome == "new_lead" and subject and subject.lower() not in text.lower():
             text = f"{subject}\n\n{text}".strip()
         s.data.update(outcome=outcome, chars=len(text), refs=len(refs))
 
+    if not old:  # сначала сохраняем письмо, потом думаем над ответом: сбой посередине его не потеряет
+        _remember(mid, addr, m, raw_body, "received", None, simulated)
     r = agent.handle("email", addr, text, llm=llm)
-    _remember(mid, addr, m, raw_body, "ok", r.lead_id, simulated)
     with session() as db:
+        saved = db.get(EmailMessage, mid)
+        saved.status, saved.lead_id = "ok", r.lead_id
         if outcome == "other_address_in_thread":
             lead = identity._active(db, r.lead_id)
             lead.possible_duplicate_of = thread_lead
-            integrations.get("messenger").send(
-                "manager", f"Ответ в цепочке лида #{thread_lead} пришёл с другого адреса ({addr}). "
-                           f"Создан лид #{r.lead_id}, ленты не склеены.")
+    if outcome == "other_address_in_thread":
+        integrations.notify_manager(f"Ответ в цепочке лида #{thread_lead} пришёл с другого адреса ({addr}). "
+                                    f"Создан лид #{r.lead_id}, ленты не склеены.")
     reply_subj = subject if subject.lower().startswith("re:") else (f"Re: {subject}" if subject else None)
     if r.text:  # пусто: разговор ведёт человек
         send_to_lead(r.lead_id, addr, r.text, r.lang, subject=reply_subj, reply_to=refs + [mid])
@@ -230,13 +248,46 @@ def process(m: MimeMessage, llm=None, simulated: bool = False) -> str:
 
 def poll_once(llm=None) -> list[str]:
     results = []
-    for m in integrations.get("mailer").fetch_unseen():
+    mailer = integrations.get("mailer")
+    for m in mailer.fetch_unseen():
         try:
             results.append(process(m, llm=llm))
-        except Exception:
+            _tries.pop(_key(m), None)
+        except Exception as e:
             log.exception("email processing failed")
             results.append("error")
+            if not _failed(m, e):
+                continue           # остаётся новым в ящике: повторим при следующем опросе
+        mailer.mark_seen([m])
     return results
+
+
+def _key(m: MimeMessage) -> str:
+    try:
+        return _msg_id(m, _addr(m), _body(m))
+    except Exception:  # noqa: BLE001 — кривой заголовок не должен останавливать остальные письма
+        return f"<broken-{hashlib.sha256(m.as_bytes()).hexdigest()[:32]}>"
+
+
+def _failed(m: MimeMessage, e: Exception) -> bool:
+    """Менеджер узнаёт о письме сразу. True: попытки кончились, дальше отвечает человек."""
+    key = _key(m)
+    n = _tries[key] = _tries.get(key, 0) + 1
+    last = n >= MAX_TRIES
+    if n == 1 or last:
+        integrations.notify_manager(f"Не удалось обработать письмо от {_addr(m) or 'неизвестного адреса'}, тема: "
+                                    f"«{_subject(m)[:120]}» ({type(e).__name__}). "
+                                    + ("Больше не пробую, ответьте на него вручную из почтового ящика." if last
+                                       else "Попробую ещё раз через пару минут."))
+    if last:
+        _tries.pop(key, None)
+        try:
+            with session() as db:
+                if (saved := db.get(EmailMessage, key)) and saved.status in UNFINISHED:
+                    saved.status = "error"
+        except Exception:
+            log.exception("could not mark letter %s as failed", key)
+    return last
 
 
 def run() -> None:

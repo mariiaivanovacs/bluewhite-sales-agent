@@ -947,7 +947,7 @@
   }
 
   // ---------------- mailbox
-  var STATUS = { ok: ["Processed", "ok"], failed: ["Not sent", "danger"], "skipped:not_authenticated": ["Rejected: sender check failed", "danger"],
+  var STATUS = { ok: ["Processed", "ok"], received: ["Not answered yet", "warn"], error: ["Agent failed: answer it yourself", "danger"], failed: ["Not sent", "danger"], "skipped:not_authenticated": ["Rejected: sender check failed", "danger"],
     "skipped:auto_reply": ["Auto-reply: no answer", "warn"], "skipped:mailing_list": ["Mailing list: no answer", "warn"], "skipped:robot_sender": ["Robot sender: no answer", "warn"], "skipped:own_address": ["Own address", "warn"] };
   function loadMail(quiet) {
     return get(API + "/mail").then(function (d) {

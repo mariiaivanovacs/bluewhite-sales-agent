@@ -220,11 +220,16 @@
     body.appendChild(el); body.scrollTop = body.scrollHeight; return el;
   }
 
+  function history() {
+    return fetch(API + "/api/history", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ session_id: SID }) })
+      .then(function (r) { if (!r.ok) throw new Error(r.status); return r.json(); });
+  }
+
   function load() {
     if (loaded) return;
     loaded = true;
     note("day", T.today + ", " + new Date().toLocaleDateString(LANG === "en" ? "en-GB" : "ru-RU", { day: "numeric", month: "long" }));
-    fetch(API + "/api/history?session_id=" + SID).then(function (r) { return r.json(); }).then(function (d) {
+    history().then(function (d) {
       var msgs = (d && d.messages) || [];
       if (!msgs.length) { add("out", T.greeting); return; }
       msgs.forEach(function (m) { seen[m.id] = 1; add(m.direction, m.text, new Date(m.at), m.channel, m.by); if (m.direction === "out") { slots(m.slots); meeting(m.meeting); } });
@@ -236,7 +241,7 @@
   // ---------- ответ менеджера и всё, что пришло без нашего вопроса
   function poll() {
     if (busy || panel.hidden || document.hidden) return;
-    fetch(API + "/api/history?session_id=" + SID).then(function (r) { return r.json(); }).then(function (d) {
+    history().then(function (d) {
       if (busy) return;  // ответ на наш вопрос уже в пути: заберём в следующий раз
       ((d && d.messages) || []).forEach(function (m) {
         if (seen[m.id]) return;

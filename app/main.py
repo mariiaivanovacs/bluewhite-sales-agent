@@ -75,10 +75,15 @@ def handoff_telegram(body: HandoffIn):
     return out
 
 
-@app.get("/api/history")
-def history(session_id: str):
+class HistoryIn(BaseModel):
+    session_id: str
+
+
+@app.post("/api/history")
+def history(body: HistoryIn):
+    """POST, а не GET: номер разговора открывает переписку, поэтому в адрес и в журналы прокси он попадать не должен."""
     with session() as db:
-        lead = identity.find_lead(db, "web", _sid(session_id))
+        lead = identity.find_lead(db, "web", _sid(body.session_id))
         if not lead:
             return {"messages": []}
         return {"messages": [{"id": m.id, "by": "manager" if (m.meta or {}).get("route") == "manager" else "agent",

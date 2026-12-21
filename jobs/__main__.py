@@ -8,7 +8,7 @@ from datetime import UTC, datetime
 
 from sqlalchemy import text
 
-from app import autopilot, control
+from app import autopilot, control, proposals
 from app.db import engine
 from app.trace import span
 from jobs import digest, followups, simulator
@@ -31,6 +31,7 @@ def _safe(name: str, fn, *a) -> None:
 
 def minute(now: datetime) -> None:
     control.put("jobs_seen", now.isoformat(), "jobs")
+    _safe("stuck_proposals", proposals.release_stuck, now)
     if autopilot.on("followups"):
         _safe("followup", followups.run, now)
     if autopilot.on("digest"):

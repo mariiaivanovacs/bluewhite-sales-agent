@@ -40,13 +40,28 @@ class GmailMailer:
         return {"message_id": m["Message-ID"], "thread_id": thread_id}
 
     def fetch_unseen(self, limit: int = 20) -> list[email.message.Message]:
-        """Новые письма из «Входящих». Помечаются прочитанными сразу: повтор защищён таблицей email_messages."""
+        """Новые письма из «Входящих». Прочитанными их помечает mark_seen, когда письмо уже сохранено у нас:
+        если сервер упадёт посередине, письмо останется новым и придёт в следующий раз."""
         out = []
         with imaplib.IMAP4_SSL(IMAP_HOST, timeout=20) as box:
             box.login(self.address, self.password)
             box.select("INBOX")
-            _, data = box.search(None, "UNSEEN")
-            for num in data[0].split()[:limit]:
-                _, msg = box.fetch(num, "(RFC822)")
-                out.append(email.message_from_bytes(msg[0][1]))
+            _, data = box.uid("SEARCH", None, "UNSEEN")
+            for uid in data[0].split()[:limit]:
+                _, msg = box.uid("FETCH", uid, "(BODY.PEEK[])")
+                raw = next((part[1] for part in msg if isinstance(part, tuple)), None)
+                if raw is None:
+                    continue  # письмо удалили между поиском и чтением
+                m = email.message_from_bytes(raw)
+                m.bw_uid = uid
+                out.append(m)
         return out
+
+    def mark_seen(self, messages: list[email.message.Message]) -> None:
+        uids = [m.bw_uid for m in messages if getattr(m, "bw_uid", None)]
+        if not uids:
+            return
+        with imaplib.IMAP4_SSL(IMAP_HOST, timeout=20) as box:
+            box.login(self.address, self.password)
+            box.select("INBOX")
+            box.uid("STORE", b",".join(uids).decode(), "+FLAGS", "(\\Seen)")

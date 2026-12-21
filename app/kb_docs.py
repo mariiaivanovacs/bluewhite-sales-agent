@@ -2,9 +2,7 @@
 
 import hashlib
 import io
-import ipaddress
 import re
-import socket
 import zipfile
 from urllib.parse import urljoin, urlsplit
 from xml.etree import ElementTree
@@ -13,7 +11,7 @@ import httpx
 from pypdf import PdfReader
 from sqlalchemy import delete, func, select
 
-from app import guards, kb
+from app import guards, kb, net
 from app.db import session
 from app.embeddings import Embedder, get_embedder
 from app.models import KbChunk, KbDocument
@@ -80,11 +78,11 @@ def to_text(fmt: str, data: bytes) -> str:
 def _public(host: str | None) -> None:
     """Сервер не должен по просьбе из панели ходить на собственные внутренние адреса."""
     try:
-        ips = {a[4][0] for a in socket.getaddrinfo(host, None)} if host else set()
-    except OSError as e:
+        net.check_host(host)
+    except net.NotFound as e:
         raise KbDenied("This address was not found.") from e
-    if not ips or any(not ipaddress.ip_address(ip.split("%")[0]).is_global for ip in ips):
-        raise KbDenied("Only public websites can be added.")
+    except net.NotPublic as e:
+        raise KbDenied("Only public websites can be added.") from e
 
 
 def fetch(url: str) -> tuple[str, bytes]:
@@ -97,11 +95,7 @@ def fetch(url: str) -> tuple[str, bytes]:
                 raise KbDenied("The link must start with http:// or https://.")
             _public(u.hostname)
             try:
-                with c.stream("GET", url) as r:
-                    net = r.extensions.get("network_stream")
-                    peer = net.get_extra_info("server_addr") if net else None
-                    if peer and not ipaddress.ip_address(peer[0].split("%")[0]).is_global:
-                        raise KbDenied("Only public websites can be added.")
+                with c.stream("GET", url, extensions=net.GUARD) as r:
                     if r.is_redirect:
                         url = urljoin(url, r.headers.get("location", ""))
                         continue
@@ -117,6 +111,8 @@ def fetch(url: str) -> tuple[str, bytes]:
                         if len(data) > MAX_BYTES:
                             raise KbDenied("The page is larger than 10 MB.")
                     return fmt, data
+            except net.NotPublic as e:
+                raise KbDenied("Only public websites can be added.") from e
             except httpx.HTTPError as e:
                 raise KbDenied("Could not open this link.") from e
     raise KbDenied("Too many redirects.")

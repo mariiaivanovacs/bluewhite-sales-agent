@@ -142,7 +142,8 @@ def compose(lead_id: int, c: Check, model: llm.LLM | None = None) -> tuple[str, 
         text = (m.create(model=get_settings().light_model, lead_id=lead_id, channel=c.channel, route="followup",
                          instructions=note, input=[{"role": "user", "content": talk}],
                          reasoning={"effort": "none"}, max_output_tokens=300).output_text or "").strip().strip('"')
-        problems = guards.check_output(text, c.lang, [x.text for x in msgs if x.direction == "in"], may_call)
+        problems = guards.check_output(text, c.lang, [], may_call,
+                                       said=[x.text for x in msgs if x.direction == "in"])
         if not text or len(text) > 600 or problems:
             log.warning("follow-up for lead %s: template instead of the model text (%s)", lead_id, problems or "length")
             return fallback, "template"

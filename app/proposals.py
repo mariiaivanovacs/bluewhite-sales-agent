@@ -4,14 +4,14 @@
 поэтому в письме не может появиться цена, которой нет на сайте агентства."""
 
 import logging
-import re
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from functools import cache
+from itertools import combinations
 
 import yaml
-from sqlalchemy import select, text
+from sqlalchemy import func, select, text
 
-from app import identity, integrations
+from app import identity, integrations, prices
 from app.db import session
 from app.models import Lead, LeadFact, Message, Proposal
 from app.settings import ROOT, get_settings
@@ -20,6 +20,8 @@ from app.trace import span
 log = logging.getLogger("proposals")
 NOISE = {"vendor_spam", "jobseeker"}
 OPEN = ("pending", "failed")
+STUCK_AFTER = timedelta(minutes=5)
+MAYBE_SENT = "sending was interrupted: check in Demo mailbox whether the email went out before you press Retry"
 
 
 class ProposalDenied(Exception):
@@ -31,31 +33,35 @@ def catalog() -> dict:
     return yaml.safe_load((ROOT / "config" / "services.yaml").read_text())
 
 
-def allowed_prices() -> set[int]:
-    return {int(s["price_eur"]) for s in catalog().values()}
+def _price_problem(bad: set) -> str:
+    return "price does not match the price list for this service (euro only): " + ", ".join(
+        f"{x:,}".replace(",", " ") for x in sorted(bad))
 
 
 def _eur(n: int) -> str:
     return f"{n:,}".replace(",", " ") + " €"
 
 
-def prices_in(body: str) -> set[int]:
-    """Суммы в евро в тексте: «1 200 €», «1200 EUR», «€900»."""
-    out = set()
-    for m in re.finditer(r"(?:€\s*)?(\d{1,3}(?:[   ]\d{3})+|\d+)(?:[.,]\d+)?\s*(?:€|eur|евро)?", body, re.IGNORECASE):
-        whole = m.group(0)
-        if "€" in whole or re.search(r"eur|евро", whole, re.IGNORECASE):
-            out.add(int(re.sub(r"\D", "", m.group(1))))
-    return out
-
-
 def bad_prices(body: str, services: list[str]) -> set[int]:
-    """Цены в тексте, которых нет ни в каталоге, ни в сумме выбранных услуг (суммы считает код)."""
-    ok = allowed_prices()
+    """Суммы, которых не может быть в этом письме: цена чужой услуги, цена не из прайса, неверный итог.
+    В строке с названием услуги сверяем с ценой именно этой услуги; в строке без названия («Бюджет: …»)
+    годятся цены выбранных и названных в письме услуг и их суммы (суммы считает код)."""
     chosen = [catalog()[s] for s in services if s in catalog()]
-    ok.add(sum(int(c["price_eur"]) for c in chosen if c["unit"] == "month"))
-    ok.add(sum(int(c["price_eur"]) for c in chosen if c["unit"] == "once"))
-    return {p for p in prices_in(body) if p not in ok and p > 0}
+    about = frozenset().union(*(prices.services_in(c["name"]["en"]) for c in chosen))
+    ok = {float(c["price_eur"]) for c in chosen}
+    ok |= {float(sum(c["price_eur"] for c in chosen if c["unit"] == u)) for u in ("month", "once")}
+    named: set[float] = set()
+    unnamed, bad = [], set()
+    for line in body.splitlines():
+        for v, fits, own in prices.priced(line, about):
+            if fits:
+                named.add(v)
+            elif own:
+                bad.add(v)
+            else:
+                unnamed.append(v)
+    ok |= named | {float(sum(c)) for n in range(2, len(named) + 1) for c in combinations(sorted(named), n)}
+    return {int(v) if v == int(v) else v for v in bad | {v for v in unnamed if v not in ok} if v > 0}
 
 
 def _facts(db, lid: int) -> dict:
@@ -166,11 +172,8 @@ def _notify_manager(pid: int) -> None:
               f"✅ Отправить — письмо ниже уйдёт клиенту{' на ' + to if to else ''}, в чат ему придёт короткое уведомление",
               "✏️ Поправить — пришлю текст, вы измените его прямо здесь, в чате",
               "✕ Не отправлять — клиенту ничего не уйдёт", "", f"— Текст письма{' (с вашей правкой)' if p.edited else ''} —", f"Тема: {p.subject}", "", p.body]
-    try:
-        integrations.get("messenger", p.lead_id).send("manager", "\n".join(lines), buttons=[
-            ("✅ Отправить", f"prop:send:{pid}"), ("✏️ Поправить", f"prop:edit:{pid}"), ("✕ Не отправлять", f"prop:reject:{pid}")])
-    except Exception:
-        log.exception("manager notification about proposal %s failed", pid)
+    integrations.notify_manager("\n".join(lines), p.lead_id, buttons=[
+        ("✅ Отправить", f"prop:send:{pid}"), ("✏️ Поправить", f"prop:edit:{pid}"), ("✕ Не отправлять", f"prop:reject:{pid}")])
 
 
 def for_edit(pid: int) -> dict:
@@ -194,7 +197,7 @@ def save(pid: int, subject: str, body: str) -> dict:
             raise ProposalDenied(f"proposal is {p.status}: nothing to edit")
         bad = bad_prices(subject + "\n" + body, p.services)
         if bad:
-            raise ProposalDenied("price not in the price list: " + ", ".join(_eur(x) for x in sorted(bad)))
+            raise ProposalDenied(_price_problem(bad))
         p.subject, p.body, p.edited = subject.strip()[:300], body.strip()[:8000], True
     return {"ok": True}
 
@@ -221,20 +224,25 @@ def send(pid: int, by: str) -> dict:
             raise ProposalDenied(f"proposal is {p.status}")
         bad = bad_prices(p.subject + "\n" + p.body, p.services)
         if bad:
-            raise ProposalDenied("price not in the price list: " + ", ".join(_eur(x) for x in sorted(bad)))
+            raise ProposalDenied(_price_problem(bad))
         emails = identity.channels_of(db, p.lead_id).get("email") or []
         if not emails:
             raise ProposalDenied("the lead has no confirmed email yet: the agent asks for it in the chat")
-        p.status = "sending"
+        p.status, p.decided_at = "sending", datetime.now(UTC)  # с этого времени считаем, не застряла ли отправка
         lid, lang, subj, body, to = p.lead_id, p.lang, p.subject, p.body, emails[0]
     with span("proposal", "send", lead_id=lid, proposal_id=pid, by=by) as s:
-        mid = send_to_lead(lid, to, body, lang, subject=subj, reply_to=[])
+        error = "email was not sent: see Demo mailbox / traces; press Retry"
+        try:
+            mid = send_to_lead(lid, to, body, lang, subject=subj, reply_to=[])
+        except Exception:
+            log.exception("sending proposal %s crashed", pid)
+            mid, error = None, MAYBE_SENT
         s.status = "ok" if mid else "error"
     with session() as db:
         p = db.get(Proposal, pid)
         p.decided_by, p.decided_at = by, datetime.now(UTC)
         if not mid:
-            p.status, p.error = "failed", "email was not sent: see Demo mailbox / traces; press Retry"
+            p.status, p.error = "failed", error
             return {"ok": False, "status": "failed", "error": p.error}
         p.status, p.email_message_id, p.error = "sent", mid, None
         identity.add_message(db, lid, "email", "out", f"{subj}\n\n{body}",
@@ -248,6 +256,21 @@ def send(pid: int, by: str) -> dict:
     except Exception:
         log.exception("crm after proposal failed")
     return {"ok": True, "status": "sent"}
+
+
+def release_stuck(now: datetime | None = None) -> int:
+    """Сервер перезапустили посреди отправки: предложение не должно навсегда остаться в «sending»."""
+    old = (now or datetime.now(UTC)) - STUCK_AFTER
+    with session() as db:
+        stuck = db.scalars(select(Proposal).where(Proposal.status == "sending", func.coalesce(
+            Proposal.decided_at, Proposal.created_at) < old).with_for_update(skip_locked=True)).all()
+        for p in stuck:
+            p.status, p.error = "failed", MAYBE_SENT
+        found = [(p.id, p.lead_id) for p in stuck]
+    for pid, lid in found:
+        integrations.notify_manager(f"Отправка предложения #{pid} лиду #{lid} прервалась. Проверьте в панели, ушло ли "
+                                    "письмо, и при необходимости нажмите Retry.", lid)
+    return len(found)
 
 
 def _tell_lead(lid: int, lang: str, to: str, services: list[str], monthly: int, once: int) -> None:

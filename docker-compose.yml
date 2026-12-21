@@ -1,4 +1,16 @@
 name: bluewhite
+# одни и те же настройки для сайта, ботов, почты и фоновых задач: иначе они видят разные CRM и календарь
+x-app: &app
+  env_file:
+    - path: .env
+      required: false
+  environment:
+    DATABASE_URL: postgresql+psycopg://bw:${DB_PASSWORD:-bw}@db:5432/bw
+    N8N_WEBHOOK_SECRET: ${N8N_WEBHOOK_SECRET:-local-dev-only-change-me}
+    CRM_MODE: ${CRM_MODE:-mock}
+    CALENDAR_MODE: ${CALENDAR_MODE:-mock}
+    MESSENGER_MODE: ${MESSENGER_MODE:-mock}
+    MANAGER_CHAT_ID: ${MANAGER_CHAT_ID:-}
 services:
   db:
     image: pgvector/pgvector:pg16
@@ -33,32 +45,14 @@ services:
     ports: ["127.0.0.1:8170:8170"]
   api:
     build: .
-    env_file:
-      - path: .env
-        required: false
-    environment:
-      DATABASE_URL: postgresql+psycopg://bw:${DB_PASSWORD:-bw}@db:5432/bw
-      N8N_WEBHOOK_SECRET: ${N8N_WEBHOOK_SECRET:-local-dev-only-change-me}
-      CRM_MODE: ${CRM_MODE:-mock}
-      CALENDAR_MODE: ${CALENDAR_MODE:-mock}
-      MESSENGER_MODE: ${MESSENGER_MODE:-mock}
-      MANAGER_CHAT_ID: ${MANAGER_CHAT_ID:-}
+    <<: *app
     ports: ["127.0.0.1:8160:8160"]
     depends_on:
       db: { condition: service_healthy }
   bot:
     build: .
     command: ["uv", "run", "--no-dev", "python", "-m", "channels.telegram"]
-    env_file:
-      - path: .env
-        required: false
-    environment:
-      DATABASE_URL: postgresql+psycopg://bw:${DB_PASSWORD:-bw}@db:5432/bw
-      N8N_WEBHOOK_SECRET: ${N8N_WEBHOOK_SECRET:-local-dev-only-change-me}
-      CRM_MODE: ${CRM_MODE:-mock}
-      CALENDAR_MODE: ${CALENDAR_MODE:-mock}
-      MESSENGER_MODE: ${MESSENGER_MODE:-mock}
-      MANAGER_CHAT_ID: ${MANAGER_CHAT_ID:-}
+    <<: *app
     restart: unless-stopped
     depends_on:
       db: { condition: service_healthy }
@@ -66,32 +60,14 @@ services:
     build: .
     command: ["uv", "run", "--no-dev", "python", "-m", "channels.telegram", "--manager"]
     profiles: ["manager"]   # нужен MANAGER_BOT_TOKEN в .env: docker compose --profile manager up -d
-    env_file:
-      - path: .env
-        required: false
-    environment:
-      DATABASE_URL: postgresql+psycopg://bw:${DB_PASSWORD:-bw}@db:5432/bw
-      N8N_WEBHOOK_SECRET: ${N8N_WEBHOOK_SECRET:-local-dev-only-change-me}
-      CRM_MODE: ${CRM_MODE:-mock}
-      CALENDAR_MODE: ${CALENDAR_MODE:-mock}
-      MESSENGER_MODE: ${MESSENGER_MODE:-mock}
-      MANAGER_CHAT_ID: ${MANAGER_CHAT_ID:-}
+    <<: *app
     restart: unless-stopped
     depends_on:
       db: { condition: service_healthy }
   jobs:   # автономный режим: напоминания, дайджест, демо-лиды (docs/autopilot.md)
     build: .
     command: ["uv", "run", "--no-dev", "python", "-m", "jobs"]
-    env_file:
-      - path: .env
-        required: false
-    environment:
-      DATABASE_URL: postgresql+psycopg://bw:${DB_PASSWORD:-bw}@db:5432/bw
-      N8N_WEBHOOK_SECRET: ${N8N_WEBHOOK_SECRET:-local-dev-only-change-me}
-      CRM_MODE: ${CRM_MODE:-mock}
-      CALENDAR_MODE: ${CALENDAR_MODE:-mock}
-      MESSENGER_MODE: ${MESSENGER_MODE:-mock}
-      MANAGER_CHAT_ID: ${MANAGER_CHAT_ID:-}
+    <<: *app
     restart: unless-stopped
     depends_on:
       db: { condition: service_healthy }
@@ -100,11 +76,7 @@ services:
     build: .
     command: ["uv", "run", "--no-dev", "python", "-m", "channels.email"]
     profiles: ["mail"]   # запускается, когда есть демо-ящик: docker compose --profile mail up -d
-    env_file:
-      - path: .env
-        required: false
-    environment:
-      DATABASE_URL: postgresql+psycopg://bw:${DB_PASSWORD:-bw}@db:5432/bw
+    <<: *app
     restart: unless-stopped
     depends_on:
       db: { condition: service_healthy }

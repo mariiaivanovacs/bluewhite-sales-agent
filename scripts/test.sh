@@ -1,8 +1,8 @@
 #!/bin/sh
-# Все тесты в три потока, у каждого своя база: sh scripts/test.sh
+# Все тесты в пять потоков, у каждого своя база: sh scripts/test.sh
 cd "$(dirname "$0")/.." || exit 1
 out=$(mktemp -d); i=0; pids=""
-ls -S tests/test_*.py | awk -v d="$out" '{print > (d "/g" (NR % 3))}'
+ls -S tests/test_*.py | awk -v d="$out" '{print > (d "/g" (NR % 5))}'
 for g in "$out"/g*; do
   i=$((i + 1))
   # shellcheck disable=SC2046

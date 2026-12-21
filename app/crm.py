@@ -163,8 +163,8 @@ def sync_lead(lead_id: int, force: bool = False) -> dict:
                 for k, v in (("crm_status", "failed"), ("crm_error", last)):
                     identity.set_fact(db, lid, k, v, source="crm")
                 if not was_failed:  # одно уведомление на серию сбоев, а не на каждое сообщение
-                    integrations.get("messenger", lid).send(
-                        "manager", f"HubSpot: не удалось записать лида #{lid} ({last}). Повторить можно в панели.")
+                    integrations.notify_manager(
+                        f"HubSpot: не удалось записать лида #{lid} ({last}). Повторить можно в панели.", lid)
                 return {"status": "failed", "error": last}
             s.data.update(contact_id=out.get("contact_id"), deal_id=out.get("deal_id"), note_id=out.get("note_id"))
         now = datetime.now(UTC).isoformat(timespec="seconds")

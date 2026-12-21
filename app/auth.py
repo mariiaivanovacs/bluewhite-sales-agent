@@ -5,6 +5,7 @@
 
 import hashlib
 import hmac
+import ipaddress
 import secrets
 import time
 from datetime import timedelta
@@ -13,22 +14,34 @@ from urllib.parse import urlsplit
 from fastapi import HTTPException, Request, Response
 
 from app import control
-from app.ratelimit import count, hit
+from app.ratelimit import hit, undo
 from app.settings import get_settings
 
 COOKIE, TTL = "bw_panel", 12 * 3600
 LEVEL = {"guest": 0, "manager": 1, "admin": 2}
 LOGIN_LIMIT, LOGIN_WINDOW = 10, timedelta(minutes=15)
+DOCKER_NET = ipaddress.ip_network("172.16.0.0/12")
 
 
 def client_ip(req: Request) -> str | None:
-    # за Caddy реальный адрес в X-Forwarded-For; доверяем заголовку только от локального прокси
+    """Адрес посетителя. X-Forwarded-For читаем только от своего прокси и берём последнее значение: его дописал сам
+    прокси, а всё, что левее, посетитель мог прислать сам и так обойти лимиты."""
     host = req.client.host if req.client else None
-    if host in ("127.0.0.1", "::1") or (host or "").startswith("172."):
-        fwd = req.headers.get("x-forwarded-for")
-        if fwd:
-            return fwd.split(",")[0].strip()
+    if _own_proxy(host):
+        last = (req.headers.get("x-forwarded-for") or "").split(",")[-1].strip()
+        try:
+            return str(ipaddress.ip_address(last))
+        except ValueError:
+            pass
     return host
+
+
+def _own_proxy(host: str | None) -> bool:
+    try:
+        ip = ipaddress.ip_address(host or "")
+    except ValueError:
+        return False
+    return ip.is_loopback or ip in DOCKER_NET
 
 
 def open_mode() -> bool:
@@ -59,13 +72,13 @@ def login(req: Request, resp: Response, password: str, role: str | None = None) 
         got = role if role in LEVEL else "admin"
     else:
         key = f"login:{client_ip(req)}"
-        if count(key, LOGIN_WINDOW) >= LOGIN_LIMIT:
+        if not hit(key, LOGIN_LIMIT, LOGIN_WINDOW):  # попытку записываем до проверки: пачка запросов лимит не обойдёт
             raise HTTPException(429, "Too many attempts. Try again in 15 minutes.")
         got = next((r for r, pw in (("admin", st.admin_password), ("manager", st.manager_password))
                     if pw and secrets.compare_digest(password.encode(), pw.encode())), None)
         if not got:
-            hit(key, LOGIN_LIMIT, LOGIN_WINDOW)
             raise HTTPException(401, "Wrong password.")
+        undo(key)
     payload = f"{got}.{int(time.time()) + TTL}"
     resp.set_cookie(COOKIE, f"{payload}.{_sign(payload)}", max_age=TTL, httponly=True, samesite="strict",
                     secure=st.public_base_url.startswith("https"))

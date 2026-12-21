@@ -106,8 +106,10 @@ class MockMailer(_Recorder):
         return {"message_id": f"<mock-{uuid.uuid4().hex}@bw.test>", "thread_id": thread_id}  # уникально и после перезапуска
 
     def fetch_unseen(self, limit: int = 20) -> list:
-        out, self.inbox = self.inbox[:limit], self.inbox[limit:]
-        return out
+        return self.inbox[:limit]
+
+    def mark_seen(self, messages: list) -> None:
+        self.inbox = [m for m in self.inbox if not any(m is x for x in messages)]
 
 
 class MockMessenger(_Recorder):
