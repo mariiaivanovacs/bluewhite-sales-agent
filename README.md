@@ -53,6 +53,7 @@ docker compose up -d --build
 
 2. Открыть демо-страницу с виджетом: http://127.0.0.1:8160/demo
 3. Открыть панель менеджера (лиды и ленты): http://127.0.0.1:8160/console
+4. Посмотреть агента изнутри: http://127.0.0.1:8160/how (слои), `/trick` (кнопки атак), `/trace` (каждый ответ по шагам)
 
 Сценарии CRM и календаря для n8n ставятся командой `sh scripts/setup_n8n.sh`. Токен HubSpot вводится вручную в n8n (Credentials). Для локальной проверки CRM есть поддельный HubSpot: `docker compose --profile dev up -d fake-hubspot`. Почтовый канал запускается командой `docker compose --profile mail up -d`.
 

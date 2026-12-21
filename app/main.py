@@ -7,7 +7,7 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 from sqlalchemy import text
 
-from app import admin, agent, control, identity, live, tools
+from app import admin, agent, control, identity, inside, live, tools
 from app.auth import client_ip
 from app.db import session
 from app.llm import spent_today
@@ -20,6 +20,7 @@ SID = re.compile(r"^[A-Za-z0-9_-]{16,64}$")
 app.include_router(admin.router)
 app.include_router(admin.staff)
 app.include_router(live.router)
+app.include_router(inside.router)
 app.mount("/static", StaticFiles(directory=ROOT / "design"), name="static")
 
 
@@ -102,4 +103,4 @@ def console():  # сама страница без данных; данные о
 
 @app.get("/demo")
 def demo():
-    return FileResponse(WEB / "demo.html", headers={"X-Robots-Tag": "noindex"})
+    return FileResponse(WEB / "demo.html", headers={"X-Robots-Tag": "noindex", "Cache-Control": "no-cache"})

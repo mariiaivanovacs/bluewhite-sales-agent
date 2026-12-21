@@ -395,7 +395,10 @@ def _decide(lead_id: int, channel: str, text: str, lang: str, ip: str | None, ll
         log.warning("agent paused: %s", e)
         integrations.get("messenger", lead_id).send("manager", f"Агент на паузе: {e}. Лид #{lead_id} ждёт ответа.")
         return tmpl("paused")
-    if guards.looks_like_injection(text):
+    with span("guard", "input", lead_id=lead_id, channel=channel) as g:
+        attack = guards.looks_like_injection(text)
+        g.status = "blocked" if attack else "ok"
+    if attack:
         return tmpl("injection", "prompt_injection")
 
     # Сортировка лёгкой моделью идёт параллельно с первым вызовом основной модели: ответ быстрее
@@ -417,6 +420,8 @@ def _decide(lead_id: int, channel: str, text: str, lang: str, ip: str | None, ll
         signal = triage.get("signal") or guess
         if intent == "paused":
             return tmpl("paused")
+        with span("agent", "intent", lead_id=lead_id, channel=channel, intent=intent, signal=signal) as s:
+            s.status = "blocked" if intent == "injection" else "ok"
         if intent == "injection":
             return tmpl("injection", "prompt_injection", triage["language"])
         if intent in ("vendor_spam", "jobseeker"):

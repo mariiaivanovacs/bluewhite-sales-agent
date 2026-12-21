@@ -256,10 +256,15 @@ def foreign_contacts(reply: str, allowed_texts: list[str]) -> set[str]:
     return out
 
 
+# Название бесплатного звонка агент говорит клиентам сам: это не пересказ инструкции
+_SAID_TO_CLIENTS = "market assessment call"
+
+
 @lru_cache(maxsize=1)
 def _prompt_shingles() -> frozenset[tuple[str, ...]]:
     words = re.findall(r"\w+", (ROOT / "prompts" / "sales_agent_system_v1.md").read_text().lower())
-    return frozenset(tuple(words[i:i + 8]) for i in range(len(words) - 7))
+    grams = (tuple(words[i:i + 8]) for i in range(len(words) - 7))
+    return frozenset(g for g in grams if _SAID_TO_CLIENTS not in " ".join(g))
 
 
 def leaks_prompt(reply: str) -> bool:

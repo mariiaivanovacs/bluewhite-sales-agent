@@ -48,7 +48,7 @@ def scenarios() -> dict[str, dict]:
     return {s["id"]: s for s in config()["scenarios"]}
 
 
-def _budget_left() -> bool:
+def budget_left() -> bool:
     return llm.spent_today() < get_settings().llm_daily_spend_limit_usd * BUDGET_SHARE
 
 
@@ -56,7 +56,7 @@ def start(now: datetime) -> int:
     """Завести следующего демо-лида по кругу. Первую реплику напишет ближайший тик."""
     if control.paused():
         raise DemoDenied("The agent is stopped for everyone. Turn it on first.")
-    if not _budget_left():
+    if not budget_left():
         raise DemoDenied("Half of today's AI budget is used. The rest is kept for real visitors.")
     if running(now):
         raise DemoDenied("A demo lead is already talking to the agent. Wait until it finishes.")
@@ -155,7 +155,7 @@ def run(now: datetime, model: llm.LLM | None = None) -> None:
     if control.paused():
         return
     for lid in running(now):
-        if _budget_left():
+        if budget_left():
             step(lid, now, model)
         return                          # по одному разговору за раз
     if not autopilot.on("demo"):

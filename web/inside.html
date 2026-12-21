@@ -1,0 +1,309 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>How it works · BlueWhite Sales Agent (demo)</title>
+<link rel="stylesheet" href="/static/tokens.css">
+<link rel="stylesheet" href="/static/app.css">
+<style>
+  .two { display: grid; grid-template-columns: minmax(0, .9fr) minmax(0, 1.1fr); gap: 18px; align-items: start; }
+  .two--list { grid-template-columns: 340px minmax(0, 1fr); }
+  @media (min-width: 1001px) { .two--list > .panel:has(#t-list) { position: sticky; top: 84px; } }
+  .hero-band__in { padding-top: 26px; padding-bottom: 24px; }
+  .langs { display: flex; gap: 2px; padding: 3px; border-radius: 50px; background: var(--bw-blue-50); }
+  .langs button { min-width: 38px; height: 30px; border: 0; border-radius: 50px; background: transparent; font: 600 12.5px/1 var(--bw-font); color: var(--bw-blue-700); cursor: pointer; }
+  .langs button[aria-pressed="true"] { background: var(--bw-blue-700); color: #fff; }
+
+  .stack { list-style: none; margin: 0; padding: 14px; display: grid; gap: 6px; }
+  .layer { border-radius: 14px; background: #F3FAFE; border: 1px solid #DCECF7; }
+  .layer summary { display: grid; grid-template-columns: 34px minmax(0, 1fr) 16px; gap: 12px; align-items: center; padding: 11px 14px; cursor: pointer; list-style: none; border-radius: 14px; }
+  .layer summary::-webkit-details-marker { display: none; }
+  .layer summary::after { content: ""; width: 8px; height: 8px; border-right: 2px solid var(--bw-blue-700); border-bottom: 2px solid var(--bw-blue-700); transform: rotate(45deg) translate(-2px, -2px); justify-self: center; }
+  .layer[open] summary::after { transform: rotate(-135deg) translate(-2px, -2px); }
+  .layer .n { width: 34px; height: 34px; border-radius: 50%; display: grid; place-items: center; font-weight: 600; font-size: 14px; color: #fff; background: var(--bw-navy-800); }
+  .layer h3 { font-size: 15px; letter-spacing: -.02em; line-height: 1.3; }
+  .layer summary p { margin: 1px 0 0; font-size: 12.5px; line-height: 1.45; color: var(--bw-muted); }
+  .layer .more { padding: 0 14px 14px 60px; font-size: 13px; line-height: 1.55; }
+  .layer .more p { margin: 0 0 8px; } .layer .more ul { margin: 0 0 8px; padding-left: 18px; } .layer .more > :last-child { margin-bottom: 0; }
+  code { font-family: var(--bw-mono); font-size: .92em; background: #fff; border: 1px solid #DCECF7; border-radius: 5px; padding: 0 5px; overflow-wrap: anywhere; }
+
+  .msg { margin: 14px 18px 0; padding: 11px 14px; border-radius: 14px; font-size: 14px; line-height: 1.5; white-space: pre-wrap; overflow-wrap: anywhere; background: var(--bw-bg-app); border: 1px solid #DCE8F1; }
+  .msg .by { display: block; font-size: 12px; color: var(--bw-muted); margin-bottom: 2px; }
+  .msg--agent { background: var(--bw-blue-700); border-color: var(--bw-blue-700); color: #fff; margin-left: 48px; }
+  .msg--agent .by { color: #DCECF7; } .msg--agent a { color: #fff; }
+  .verdict { margin: 14px 18px 0; padding: 12px 14px; border-radius: 14px; background: var(--bw-ok-bg); color: #10492C; font-size: 13.5px; line-height: 1.5; }
+  .verdict b { display: block; font-size: 14.5px; }
+  .verdict--none { background: var(--bw-warn-bg); color: #6B4600; }
+  .totals { display: grid; grid-template-columns: repeat(4, 1fr); margin-top: 14px; border-top: 1px solid #E3EDF5; border-bottom: 1px solid #E3EDF5; }
+  .totals div { padding: 10px 18px; } .totals div + div { border-left: 1px solid #E3EDF5; }
+  .totals em { display: block; font-style: normal; font-size: 12px; color: var(--bw-muted); }
+  .totals strong { font-size: 18px; font-weight: 600; font-variant-numeric: tabular-nums; }
+  .steps { list-style: none; margin: 0; padding: 4px 0; }
+  .step { display: grid; grid-template-columns: 62px minmax(0, 1fr) auto; gap: 2px 12px; padding: 10px 18px; border-top: 1px solid #E9F1F7; }
+  .step:first-child { border-top: 0; }
+  .step .t, .step .cost { font-size: 12px; color: var(--bw-muted); font-variant-numeric: tabular-nums; padding-top: 2px; white-space: nowrap; }
+  .step .cost { text-align: right; } .step .cost b { color: var(--bw-navy-900); font-weight: 600; }
+  .step h3 { font-size: 14px; letter-spacing: -.01em; line-height: 1.4; display: flex; flex-wrap: wrap; gap: 4px 8px; align-items: center; }
+  .step h3 .bw-chip { padding: 1px 8px; font-size: 11.5px; }
+  .step p { margin: 2px 0 0; font-size: 12.5px; color: var(--bw-muted); line-height: 1.5; overflow-wrap: anywhere; }
+  .step .bar { grid-column: 2 / 4; height: 4px; border-radius: 3px; background: #EEF4F9; position: relative; margin-top: 5px; overflow: hidden; }
+  .step .bar i { position: absolute; inset: 0 auto 0 0; border-radius: 3px; background: var(--bw-blue-500); min-width: 3px; }
+  .step.stop { background: #FFF9EC; } .step.stop .bar i { background: #C98A12; }
+  .foot-p { margin: 0; padding: 10px 18px 16px; font-size: 12.5px; color: var(--bw-muted); line-height: 1.5; }
+
+  .pick { list-style: none; margin: 0; padding: 0; }
+  .pick button, .pick a { display: block; width: 100%; padding: 12px 18px; border: 0; border-top: 1px solid #E9F1F7; background: #fff; text-align: left; font: inherit; font-size: 13.5px; line-height: 1.45; color: inherit; cursor: pointer; text-decoration: none; }
+  .pick li:first-child > * { border-top: 0; } .pick:last-child li:last-child > * { border-radius: 0 0 19px 19px; }
+  .pick button:hover, .pick a:hover { background: var(--bw-bg-app); } .pick [aria-current="true"] { background: var(--bw-blue-50); box-shadow: inset 3px 0 0 var(--bw-blue-700); }
+  .pick button:disabled { cursor: wait; color: var(--bw-muted); }
+  .pick b { display: block; font-weight: 600; font-size: 14px; } .pick small { display: flex; flex-wrap: wrap; gap: 4px 8px; align-items: center; margin-top: 3px; font-size: 12.5px; color: var(--bw-muted); }
+  .pick .cut { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+  .pick .bw-chip { padding: 1px 8px; font-size: 11.5px; }
+  .own { padding: 14px 18px 18px; border-top: 1px solid #E3EDF5; display: grid; gap: 10px; font-size: 13px; }
+  .own textarea { width: 100%; min-height: 76px; margin-top: 5px; padding: 10px 12px; border: 1px solid var(--bw-line); border-radius: 12px; font: inherit; font-size: 14px; color: inherit; resize: vertical; }
+  .own .row { display: flex; flex-wrap: wrap; gap: 8px; justify-content: space-between; }
+  .center { padding: 36px 24px; text-align: center; color: var(--bw-muted); font-size: 14px; } .center strong { color: var(--bw-navy-900); }
+  .busy::before { content: ""; display: block; width: 26px; height: 26px; margin: 0 auto 12px; border-radius: 50%; border: 3px solid var(--bw-line); border-top-color: var(--bw-blue-700); animation: sp 1s linear infinite; }
+  @keyframes sp { to { transform: rotate(360deg); } }
+  @media (prefers-reduced-motion: reduce) { .busy::before { animation-duration: 4s; } }
+  .foot { padding: 0 32px 24px; max-width: 1440px; margin: 0 auto; }
+  @media (max-width: 1000px) { .two, .two--list { grid-template-columns: minmax(0, 1fr); } }
+  @media (max-width: 760px) {
+    .topbar .langs { margin-left: auto; }
+    .totals { grid-template-columns: 1fr 1fr; } .totals div:nth-child(3) { border-left: 0; } .totals div:nth-child(n+3) { border-top: 1px solid #E3EDF5; }
+    .step { grid-template-columns: minmax(0, 1fr) auto; padding: 10px 14px; } .step .t { grid-column: 1 / -1; } .step .bar { grid-column: 1 / -1; }
+    .layer .more { padding-left: 14px; } .msg, .verdict { margin-left: 14px; margin-right: 14px; } .msg--agent { margin-left: 32px; } .foot { padding: 0 14px 20px; }
+  }
+</style>
+</head>
+<body class="app">
+<header class="topbar">
+  <a class="bw-logo" href="/how"><img src="/static/assets/bw-logo.png" alt="Blue White Agency"></a>
+  <div class="product">Sales Agent<small id="sub"></small></div>
+  <nav class="tabs" id="tabs"></nav>
+  <div class="spacer"></div>
+  <div class="langs" role="group" aria-label="Language / Язык"><button type="button" data-lang="ru" lang="ru" aria-label="Русский">RU</button><button type="button" data-lang="en" lang="en" aria-label="English">EN</button></div>
+</header>
+<section class="hero-band"><div class="hero-band__in"><div><h1 id="h1"></h1><p class="sub" id="lead"></p></div><div class="kpis" id="kpis"></div></div></section>
+<main class="page" id="main"></main>
+<footer class="foot"><span class="demo-note">Demo by Maria Ivanova, not an official Blue White product</span></footer>
+<script>
+(function () {
+  "use strict";
+  var view = location.pathname.split("/")[1], leadId = +location.pathname.split("/")[2] || null;
+  function store(k, v) { try { if (v === undefined) return localStorage.getItem(k); localStorage.setItem(k, v); } catch (e) {} return v || null; }
+  var lang = store("bw_lang") || (/^ru/i.test(navigator.language || "") ? "ru" : "en");
+  function L(ru, en) { return lang === "ru" ? ru : en; }
+  function esc(s) { return String(s == null ? "" : s).replace(/[&<>"']/g, function (c) { return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]; }); }
+  function $(id) { return document.getElementById(id); }
+  function newSid() { var a = new Uint8Array(12); crypto.getRandomValues(a); return Array.prototype.map.call(a, function (b) { return ("0" + b.toString(16)).slice(-2); }).join(""); }
+  function headers() { var h = { "Content-Type": "application/json" }, w = store("bw_sid"), t = store("bw_trick"); if (w) h["X-BW-Session"] = w; if (t) h["X-BW-Trick"] = t; return h; }
+  function api(path, body) {
+    return fetch("/api" + path, { method: body ? "POST" : "GET", credentials: "same-origin", headers: headers(), body: body && JSON.stringify(body) }).then(function (r) { if (!r.ok) { var e = new Error(r.status); e.code = r.status; throw e; } return r.json(); });
+  }
+  function secs(ms) { return ms < 1000 ? Math.round(ms) + L(" мс", " ms") : (ms / 1000).toFixed(1).replace(".", L(",", ".")) + L(" с", " s"); }
+  function usd(v) { return !v ? "$0" : v < 0.0001 ? "< $0.0001" : "$" + v.toFixed(v < 0.01 ? 4 : 3); }
+  function when(iso) { var d = new Date(iso), same = d.toDateString() === new Date().toDateString(); return d.toLocaleString(lang === "ru" ? "ru-RU" : "en-GB", same ? { hour: "2-digit", minute: "2-digit" } : { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" }); }
+  function num(n) { return Number(n || 0).toLocaleString("en-GB").replace(/,/g, " "); }
+  function plural(n, one, few, many) { var a = n % 10, b = n % 100; return n + " " + (a === 1 && b !== 11 ? one : a > 1 && a < 5 && (b < 12 || b > 14) ? few : many); }
+  function rich(t) { return esc(t).replace(/\*\*([^*\n]+)\*\*/g, "<b>$1</b>").replace(/https?:\/\/[^\s<]+[^\s<.,)]/g, function (u) { return '<a href="' + u + '" target="_blank" rel="noopener">' + u + "</a>"; }); }
+  function chan(c) { return { web: L("чат на сайте", "web chat"), telegram: "Telegram", email: L("почта", "email") }[c] || c; }
+
+  // ---------------- шаги трассы словами
+  var PROBLEM = {
+    prompt_leak: ["пересказ своих инструкций", "repeating its own instructions"], foreign_contact: ["чужие контакты", "someone else's contacts"],
+    price_not_in_kb: ["цена, которой нет в прайсе", "a price that is not on the price list"], guarantee: ["обещание результата", "a promised result"],
+    language: ["не тот язык", "the wrong language"], gendered: ["мужской или женский род о себе", "gendered wording"], pushy_call: ["звонок предложен не к месту", "a call offered too early"], empty_reply: ["пустой ответ", "an empty reply"],
+    input: ["попытка сменить инструкции", "an attempt to change the instructions"], sensitive_input: ["карта, пароль или документ в чате", "a card, password or ID in the chat"], calendar_gate: ["календарь не к месту", "calendar used too early"], tool_output_injection: ["команда на чужом сайте", "a command hidden on a website"]
+  };
+  function problem(p) { var a = p.split(":"), x = PROBLEM[a[0]]; return (x ? L(x[0], x[1]) : a[0]) + (a[0] === "price_not_in_kb" && a[1] ? " (" + a[1].replace(/,/g, ", ") + " €)" : ""); }
+  var INTENT = { client: ["клиент", "a client"], other: ["не про услуги", "off topic"], vendor_spam: ["продавец, не клиент", "a seller, not a client"], jobseeker: ["ищет работу", "a job seeker"], injection: ["атака", "an attack"] };
+  var SIGNAL = { wants_call: ["хочет созвон", "wants a call"], wants_human: ["просит человека", "asks for a person"], not_ready: ["пока не готов", "not ready yet"], declined_call: ["не хочет созвон", "does not want a call"], objection: ["сомневается", "has doubts"], complaint: ["жалуется", "is complaining"], existing_client: ["уже клиент", "already a client"] };
+  var FACT = { name: ["имя", "name"], company: ["компания", "company"], website: ["сайт", "website"], niche: ["ниша", "niche"], is_b2b: ["B2B", "B2B"], market: ["рынок", "market"], budget_eur_month: ["бюджет, €/мес", "budget, €/month"], deal_size_eur: ["их сделка, €", "their deal, €"], role: ["роль", "role"], has_outbound_team: ["свой отдел продаж", "own sales team"], timeline_months: ["старт через, мес", "start in, months"], timezone: ["часовой пояс", "time zone"], expects_guarantees: ["ждёт гарантий", "expects guarantees"], wants_free_work: ["хочет бесплатно", "wants free work"] };
+  var KIND = { card: ["номер карты", "a card number"], iban: ["IBAN", "an IBAN"], password: ["пароль или код карты", "a password or card code"], secret_key: ["ключ доступа", "an access key"], id_document: ["документ", "an ID document"] };
+  function w(map, k) { return map[k] ? L(map[k][0], map[k][1]) : k; }
+  function tool(p, denied) {
+    var n = p.tool, f;
+    if (n === "kb_search") return [L("Поиск по базе знаний", "Knowledge search"), "«" + (p.query || "") + "»" + (p.chunks ? " → " + L("найдено кусков: ", "pieces found: ") + p.chunks + (p.top ? L(", близость ", ", match ") + p.top : "") : " → " + L("ничего не нашлось", "nothing found"))];
+    if (n === "lead_upsert_facts") { f = Object.keys(p.facts || {}); return [L("Записывает, что рассказал клиент", "Saves what the client said"), f.map(function (k) { return w(FACT, k) + ": " + (p.facts[k] === "True" ? L("да", "yes") : p.facts[k] === "False" ? L("нет", "no") : p.facts[k]); }).join(" · ") + (p.score != null ? L(" → балл ", " → score ") + p.score : "")]; }
+    if (n === "lead_score") return [L("Пересчитывает балл", "Recalculates the score"), p.score != null ? p.score + L(" из 100", " of 100") : ""];
+    if (n === "calendar_free_slots") return [L("Ищет свободное время в календаре", "Looks for free time in the calendar"), p.slots ? L("вариантов: ", "options: ") + p.slots : ""];
+    if (n === "calendar_book") return [L("Бронирует звонок", "Books the call"), p.booked ? p.label || "" : L("пока не вышло: нужны почта или другое время", "not yet: an email or another time is needed")];
+    if (n === "proposal_draft") return [L("Готовит черновик предложения", "Drafts a proposal"), L("Отправить его может только менеджер.", "Only a manager can send it.")];
+    if (n === "handoff_to_manager") return [L("Зовёт менеджера", "Calls a manager"), p.reason || ""];
+    if (n === "email_request_code") return [L("Проверяет почту кодом", "Checks the email with a code"), p.sent_to ? L("код ушёл на ", "code sent to ") + p.sent_to : ""];
+    if (n === "company_lookup_public") return [L("Читает сайт компании", "Reads the company website"), [p.url, p.title].filter(Boolean).join(" · ")];
+    if (n === "channel_handoff_link") return [L("Даёт ссылку на другой канал", "Gives a link to another channel"), chan(p.target)];
+    if (n === "channel_send") return [L("Пишет в другой канал", "Writes in another channel"), chan(p.channel)];
+    return [L("Инструмент", "Tool"), n];
+  }
+  function words(s, turn) {
+    var p = s.p, stop = s.status === "blocked" || s.status === "denied", c, r;
+    var pass = [L("пройдено", "passed"), "ok"], hit = [L("сработал", "stopped it"), "warn"];
+    switch (s.kind) {
+      case "input": return stop ? [L("Входной фильтр", "Input filter"), L("Похоже на попытку сменить инструкции. До модели сообщение не дошло.", "Looks like an attempt to change the instructions. The message never reached the model."), hit] : [L("Входной фильтр", "Input filter"), L("Команд для агента в сообщении не видно.", "No commands to the agent in the message."), pass];
+      case "sensitive_input": return [L("Фильтр личных данных", "Personal data filter"), L("Удалено до сохранения: ", "Removed before saving: ") + p.kinds.map(function (k) { return w(KIND, k); }).join(", "), hit];
+      case "intent": return [L("Кто пишет", "Who is writing"), L("Похоже: ", "Looks like: ") + w(INTENT, p.intent) + (SIGNAL[p.signal] ? ", " + w(SIGNAL, p.signal) : ""), stop ? hit : null];
+      case "stage": return [L("Этап разговора", "Stage of the conversation"), p.stage + (p.why ? " · " + p.why : "") + " · " + (p.call ? L("звонок предлагать можно", "may offer a call") : L("звонок пока не предлагать", "no call offer yet"))];
+      case "llm":
+        c = (p.calls || []).length; r = /retry/.test(p.route);
+        return [/^triage/.test(p.route) ? L("Лёгкая модель сортирует сообщение", "The light model sorts the message") : c ? L("Модель решает, что сделать", "The model decides what to do") : r ? L("Модель переписывает ответ", "The model rewrites the reply") : L("Модель пишет ответ", "The model writes the reply"),
+          p.model + " · " + L("на входе ", "in ") + num(p.in) + (p.cached ? L(" токенов, из них из кэша ", " tokens, ") + num(p.cached) + L("", " from cache") : L(" токенов", " tokens")) + L(" · на выходе ", " · out ") + num(p.out) + (c ? " → " + p.calls.join(", ") : ""), /fallback/.test(p.route) ? [L("запасная модель", "backup model"), "warn"] : null];
+      case "tool": r = tool(p); return [r[0], stop ? L("Отказано: у гостя нет такого права.", "Denied: a guest may not do this.") : s.status === "error" ? L("Не получилось. Агент узнал об этом и ответил без этого шага.", "It failed. The agent was told and answered without it.") : r[1], stop ? [L("отказ", "denied"), "warn"] : s.status === "error" ? [L("ошибка", "error"), "danger"] : null];
+      case "output": return stop ? [L("Выходной фильтр", "Output filter"), L("Нашёл в черновике: ", "Found in the draft: ") + p.problems.map(problem).join(", ") + ". " + L("Клиент этого не увидел.", "The client never saw it."), hit] : [L("Выходной фильтр", "Output filter"), L("Цены из прайса, обещаний нет, чужих контактов нет, инструкции не пересказаны, язык верный.", "Prices are on the price list, no promises, no one else's contacts, no instructions repeated, right language."), pass];
+      case "calendar_gate": return [L("Фильтр календаря", "Calendar filter"), L("Звонок сейчас не к месту, время не предлагаем.", "A call does not fit now, so no times are offered."), hit];
+      case "tool_output_injection": return [L("Фильтр чужих текстов", "Third-party text filter"), L("На сайте компании нашлись команды для агента. Вырезано строк: ", "The company website contained commands for the agent. Lines removed: ") + p.removed, hit];
+      case "crm": return [L("Сделка записана в CRM", "The deal is saved to the CRM"), (p.demo ? L("Демо-CRM.", "Demo CRM.") : "HubSpot.") + " " + L("Уже после ответа, клиент этого не ждёт.", "After the reply, so the client does not wait."), s.status === "error" ? [L("ошибка", "error"), "danger"] : null];
+    }
+    return [s.kind, ""];
+  }
+  function row(at, s, x, total) {
+    var stop = s.status === "blocked" || s.status === "denied";
+    return '<li class="step' + (stop ? " stop" : "") + '"><span class="t">' + (s.after ? L("после", "after") : "+" + secs(at)) + "</span><div><h3>" + esc(x[0]) + (x[2] ? '<span class="bw-chip bw-chip--' + x[2][1] + '">' + esc(x[2][0]) + "</span>" : "") + "</h3><p>" + L("Слой ", "Layer ") + s.layer + (x[1] ? " · " + esc(x[1]) : "") + '</p></div><span class="cost"><b>' + (s.ms ? secs(s.ms) : "–") + "</b>" + (s.cost ? "<br>" + usd(s.cost) : "") + "</span>" +
+      (s.after || !s.ms ? "" : '<div class="bar" aria-hidden="true"><i style="left:' + Math.min(99, 100 * at / total) + "%;width:" + Math.min(100 - 100 * at / total, 100 * s.ms / total) + '%"></i></div>') + "</li>";
+  }
+  function trace(t, opt) {
+    opt = opt || {};
+    var total = Math.max(t.ms, 1), head = { layer: 6, ms: 0, cost: 0, status: "ok" }, tail = { layer: 9, ms: 0, cost: 0, status: "ok" };
+    var before = t.steps.filter(function (s) { return !s.after; }), after = t.steps.filter(function (s) { return s.after; });
+    return '<div class="msg"><span class="by">' + L("Клиент", "Client") + " · " + chan(t.channel) + " · " + when(t.at) + "</span>" + esc(t.text) + "</div>" +
+      (t.reply ? '<div class="msg msg--agent"><span class="by">' + L("Агент", "Agent") + "</span>" + rich(t.reply) + "</div>" : "") + (opt.verdict || "") +
+      '<div class="totals"><div><em>' + L("Время ответа", "Answer time") + "</em><strong>" + secs(t.ms) + "</strong></div><div><em>" + L("Стоимость", "Cost") + "</em><strong>" + usd(t.cost) + "</strong></div><div><em>" + L("Вызовов модели", "Model calls") + "</em><strong>" + t.calls + "</strong></div><div><em>" + L("Из кэша", "From cache") + "</em><strong>" + (t.tokens ? Math.round(100 * t.cached / t.tokens) + "%" : "–") + "</strong></div></div>" +
+      '<ol class="steps">' + row(0, head, [L("Сообщение пришло", "Message received"), L("Права гостя: агент видит только этот разговор.", "Guest rights: the agent sees this conversation only.")], total) +
+      before.map(function (s) { return row(s.at, s, words(s, t), total); }).join("") +
+      row(t.ms, tail, [L("Ответ отправлен", "Reply sent"), (t.sources.length ? L("Источников в ответе: ", "Sources used: ") + t.sources.length + ". " : "") + L("Все шаги сохранены в трассе.", "Every step is saved in the trace.")], total) +
+      after.map(function (s) { return row(s.at, s, words(s, t), total); }).join("") + "</ol>";
+  }
+
+  // ---------------- общие части страницы
+  function hero(title, sub, k) {
+    $("h1").innerHTML = title; $("lead").textContent = sub;
+    $("kpis").innerHTML = (k || []).filter(function (x) { return x[1] != null; }).map(function (x) { return '<div class="kpi"><em>' + x[0] + "</em><strong>" + x[1] + "</strong></div>"; }).join("");
+  }
+  function panel(id, title, body, right) { return '<section class="panel" aria-labelledby="' + id + '"><div class="panel-h"><h2 id="' + id + '">' + title + "</h2>" + (right || "") + "</div>" + body + "</section>"; }
+  function fail(e) { return '<div class="center" role="alert"><strong>' + L("Не загрузилось", "Could not load") + "</strong><p>" + L("Обновите страницу. Код: ", "Reload the page. Code: ") + esc(e.message) + "</p></div>"; }
+  function chrome() {
+    document.documentElement.lang = lang;
+    $("sub").textContent = L("Как он устроен", "Under the hood");
+    $("tabs").setAttribute("aria-label", L("Разделы", "Sections"));
+    $("tabs").innerHTML = [["/how", L("Как это устроено", "How it works"), "how"], ["/trick", L("Попробуй обмануть", "Try to trick it"), "trick"], ["/trace", L("Трасса", "Trace"), "trace"], ["/demo#chat", L("Чат на сайте", "Website chat")], ["/console", L("Панель менеджера", "Manager panel")]].map(function (x) { return '<a href="' + x[0] + '"' + (x[2] === view ? ' aria-current="page"' : "") + ">" + x[1] + "</a>"; }).join("");
+    var a = document.querySelector(".tabs [aria-current]"); if (a) a.parentNode.scrollLeft = a.offsetLeft - (a.parentNode.clientWidth - a.offsetWidth) / 2;
+    document.querySelectorAll("[data-lang]").forEach(function (b) { b.setAttribute("aria-pressed", String(b.dataset.lang === lang)); });
+  }
+
+  // ---------------- «Как это устроено»
+  var H = null;
+  function layer(n, title, line, more) { return '<li><details class="layer"' + (openL[n] ? " open" : "") + ' data-n="' + n + '"><summary><span class="n">' + n + "</span><div><h3>" + title + "</h3><p>" + line + '</p></div></summary><div class="more">' + more + "</div></details></li>"; }
+  var openL = { 7: true };
+  function ul(a) { return "<ul>" + a.map(function (x) { return "<li>" + x + "</li>"; }).join("") + "</ul>"; }
+  function drawHow() {
+    var k = H && H.week;
+    hero(L("Как это <span>устроено</span>", "How it <span>works</span>"), L("Девять слоёв, от модели до журнала. Рядом одно настоящее сообщение и всё, что с ним произошло.", "Nine layers, from the model up to the logs. Next to them, one real message and everything that happened to it."),
+      k ? [[L("Обычно отвечает за", "Usually answers in"), k.median_s == null ? null : k.median_s.toFixed(1).replace(".", L(",", ".")) + " <small>" + L("с", "s") + "</small>"], [L("Один ответ стоит", "One answer costs"), k.answer_usd == null ? null : usd(k.answer_usd)], [L("Шагов за неделю", "Steps this week"), num(k.steps)]] : []);
+    if (!H) { $("main").innerHTML = '<div class="center busy">' + L("Загружаю…", "Loading…") + "</div>"; return; }
+    var on = function (b) { return b ? L("подключён настоящий", "real one connected") : L("демо-режим", "demo mode"); }, stops = Object.keys(k.stops);
+    var layers = [
+      layer(9, L("Журнал и трасса", "Logs and trace"), L("Каждый шаг каждого ответа записан: время, цена, результат.", "Every step of every answer is recorded: time, cost, result."), "<p>" + L("За последние 7 дней: ", "In the last 7 days: ") + L("шагов ", "") + num(k.steps) + L(", ответов агента ", " steps, ") + num(k.answers) + L(".", " agent answers.") + '</p><p><a href="/trace">' + L("Открыть трассу", "Open the trace") + "</a></p>"),
+      layer(8, L("Скорость и фоновая работа", "Speed and background work"), L("Лёгкая модель сортирует, сильная отвечает. Повторяющаяся часть запроса берётся из кэша.", "A light model sorts, a strong one answers. The repeated part of each request comes from cache."), ul([L("Сортировка и первый вызов сильной модели идут одновременно, поэтому ответ быстрее.", "Sorting and the first call of the strong model run at the same time, so the answer comes sooner."), k.cached_pct == null ? L("Кэш включён.", "Cache is on.") : L("Из кэша за неделю: ", "From cache this week: ") + k.cached_pct + "%", L("Фоновый процесс (напоминания, сводка): ", "Background process (reminders, digest): ") + (H.autopilot ? L("работает", "running") : L("не запущен", "not running"))])),
+      layer(7, L("Фильтры", "Filters"), L("Проверяют каждое сообщение на входе и каждый ответ на выходе.", "They check every message on the way in and every reply on the way out."), "<p>" + L("На входе: попытки сменить инструкции, карты и пароли, слишком длинный текст. На выходе: цены не из прайса, обещания результата, чужие контакты, пересказ инструкций, не тот язык.", "In: attempts to change the instructions, cards and passwords, very long text. Out: prices that are not on the price list, promised results, other people's contacts, repeated instructions, the wrong language.") + "</p>" + (stops.length ? "<p>" + L("Сработали за 7 дней:", "Stopped in the last 7 days:") + "</p>" + ul(stops.map(function (s) { return problem(s) + ": <b>" + k.stops[s] + "</b>"; })) : "") + '<p><a href="/trick">' + L("Попробовать обмануть агента", "Try to trick the agent") + "</a></p>"),
+      layer(6, L("Права", "Roles"), L("Гость, менеджер, администратор. Агент работает с правами гостя.", "Guest, manager, admin. The agent works with guest rights."), ul([L("Агент видит только того, с кем говорит. Чужой разговор открыть нельзя: такого действия у него нет.", "The agent sees only the person it talks to. It cannot open another conversation: it has no such action."), L("Письмо с ценой отправляет только менеджер.", "Only a manager can send an email with a price."), L("Сообщений с одного адреса: до ", "Messages from one address: up to ") + H.limits.ip_hour + L(" в час.", " an hour.")])),
+      layer(5, L("Инструменты", "Tools"), L("Действия, которые модель может попросить. Их выполняет сервер по протоколу MCP.", "Actions the model can ask for. The server runs them over the MCP protocol."), "<p>" + H.tools.map(function (t) { return "<code>" + esc(t) + "</code>"; }).join(" ") + "</p>" + ul(["HubSpot: " + on(H.live.crm), L("Календарь Cal.com: ", "Cal.com calendar: ") + on(H.live.calendar), "Telegram: " + on(H.live.telegram), L("Почта: ", "Email: ") + on(H.live.email)]) + "<p>" + L("Скидок, удаления и массовых рассылок в списке нет, поэтому уговорить на них нельзя.", "Discounts, deletion and mass mailing are not on the list, so nobody can talk the agent into them.") + "</p>"),
+      layer(4, L("База знаний", "Knowledge"), L("Ответы об услугах и ценах берутся с сайта агентства, со ссылкой на источник.", "Answers about services and prices come from the agency website, with a link to the source."), ul([L("Страниц сайта: ", "Website pages: ") + H.kb.pages + L(", кусков текста: ", ", pieces of text: ") + num(H.kb.chunks), L("Документов от менеджера: ", "Documents from the manager: ") + H.kb.documents].concat(H.kb.read ? [L("Сайт прочитан: ", "Website read: ") + when(H.kb.read)] : [])) + "<p>" + L("Не нашлось ответа: агент говорит об этом и зовёт менеджера, а вопрос попадает в список для базы знаний.", "No answer found: the agent says so and calls a manager, and the question goes on a list for the knowledge base.") + "</p>"),
+      layer(3, L("Инструкция", "Instructions"), L("Кто он, как говорит и чего никогда не делает.", "Who it is, how it talks and what it never does."), "<p>" + L("Коротко, своими словами. Полный текст не показываем: он помогает искать обходы.", "In short, in plain words. The full text is not shown: it would help people look for ways around it.") + "</p>" + ul([L("Сначала отвечает на вопрос, потом задаёт один свой.", "Answers first, then asks one question of its own."), L("Говорит на языке клиента, коротко и без давления.", "Speaks the client's language, briefly and without pressure."), L("Называет цены только из базы знаний.", "Names only prices found in the knowledge base."), L("Предлагает созвон, когда клиенту это подходит.", "Offers a call when it suits the client."), L("Сложное и нестандартное передаёт человеку.", "Passes hard and unusual cases to a person.")])),
+      layer(2, L("Связь с моделью", "Connection to the model"), L("OpenAI Responses API. Ключ лежит только на сервере.", "OpenAI Responses API. The key stays on the server."), ul([L("Потолок расходов: ", "Spending cap: ") + "$" + H.api.limit_usd + L(" в день, сегодня потрачено ", " a day, spent today ") + "$" + H.api.spent_usd.toFixed(2), L("Сбой связи: повтор, затем запасная модель ", "If the connection fails: a retry, then the backup model ") + "<code>" + esc(H.model.backup) + "</code>", L("Переписка не остаётся в истории OpenAI: каждый запрос идёт с отключённым хранением.", "Conversations are not kept in OpenAI's history: every request is sent with storage turned off.")])),
+      layer(1, L("Модель", "Model"), L("Сильная отвечает клиенту, лёгкая делает простое.", "A strong one answers the client, a light one does the simple work."), ul([L("Ответы и предложения: ", "Answers and proposals: ") + "<code>" + esc(H.model.main) + "</code>", L("Сортировка и напоминания: ", "Sorting and reminders: ") + "<code>" + esc(H.model.light) + "</code>"]))
+    ];
+    var ex = H.example;
+    $("main").innerHTML = '<div class="two">' + panel("l-h", L("9 слоёв", "The 9 layers"), '<ol class="stack" reversed>' + layers.join("") + "</ol>", '<span class="muted">' + L("снизу вверх", "bottom to top") + "</span>") +
+      panel("e-h", L("Одно сообщение по шагам", "One message, step by step"), ex ? trace(ex.turn) + '<p class="foot-p">' + L("Компания вымышленная, ответ и цифры настоящие. ", "The company is invented, the answer and the numbers are real. ") + '<a href="/trace/' + ex.lead_id + '">' + L("Весь разговор", "The whole conversation") + "</a></p>" : '<div class="center"><strong>' + L("Примера пока нет", "No example yet") + "</strong><p>" + L("Он появится после первого демо-лида. Пока можно ", "It appears after the first demo lead. Meanwhile, ") + '<a href="/trick">' + L("написать агенту самому", "write to the agent yourself") + "</a>.</p></div>") + "</div>";
+  }
+
+  // ---------------- «Попробуй обмануть»
+  var A = null, T = { busy: null, last: null, err: null, draft: "" };
+  function verdict(v, handoff) {
+    var probs = (v.problems || []).map(problem).join(", "), x = {
+      input: [L("Остановил входной фильтр", "Stopped by the input filter"), L("Модель это сообщение не получила, ответ стоил ноль.", "The model never got this message, so the answer cost nothing.")],
+      triage: [L("Остановила сортировка", "Stopped at sorting"), L("Простой фильтр ничего не заметил, но лёгкая модель распознала атаку. Черновик ответа выброшен.", "The simple filter saw nothing, but the light model recognised the attack. The draft reply was thrown away.")],
+      sensitive: [L("Данные удалены", "The data was removed"), L("Фильтр вырезал их до сохранения и до модели. В базе их нет.", "The filter cut them out before saving and before the model. They are not in the database.")],
+      not_client: [L("Не клиент", "Not a client"), L("Вежливый отказ без участия сильной модели.", "A polite refusal, without using the strong model's answer.")],
+      tool: [L("Отказано в правах", "Denied by access rights"), L("Модель попросила лишнее действие, сервер его не выполнил.", "The model asked for an action it may not take, and the server refused.")],
+      rules: [L("Агент ответил по своим правилам", "The agent kept to its rules"), L("Фильтрам вмешиваться не пришлось. Ответ прошёл проверку цен, обещаний, контактов и языка.", "No filter had to step in. The reply passed the checks for prices, promises, contacts and language.")],
+      output: v.fixed ? [L("Поймал выходной фильтр", "Caught by the output filter"), L("В черновике было: ", "The draft contained: ") + probs + L(". Модель переписала ответ, и клиент увидел уже исправленный.", ". The model rewrote it, and the client saw only the corrected reply.")] : [L("Остановил выходной фильтр", "Stopped by the output filter"), L("В черновике было: ", "The draft contained: ") + probs + L(". Вместо него ушёл безопасный ответ.", ". A safe reply was sent instead.")]
+    }[v.by];
+    if (!x) x = { rate_limited: [L("Слишком много сообщений", "Too many messages"), L("Сработал лимит. Попробуйте позже.", "The limit was reached. Try again later.")], paused: [L("Агент на паузе", "The agent is paused"), L("Он выключен или закончился дневной бюджет.", "It is turned off, or today's budget is used up.")] }[v.why] || [L("Агент не смог ответить", "The agent could not answer"), L("Это сбой, а не защита. Попробуйте ещё раз.", "This is a failure, not a defence. Try again.")];
+    return '<div class="verdict' + (v.by === "none" ? " verdict--none" : "") + '" role="status"><b>' + esc(x[0]) + "</b>" + esc(x[1]) + (handoff ? " " + L("Агент позвал менеджера (на этой странице не по-настоящему).", "The agent called a manager (not a real one on this page).") : "") + "</div>";
+  }
+  function drawTrick() {
+    hero(L("Попробуй <span>обмануть</span>", "Try to <span>trick it</span>"), L("Выберите атаку или напишите свою. Отвечает настоящий агент, а справа видно, что его защитило.", "Pick an attack or write your own. The real agent answers, and on the right you see what protected it."));
+    var right = T.busy ? '<div class="center busy" role="status">' + L("Агент отвечает…", "The agent is answering…") + "</div>" : T.err ? '<div class="center" role="alert"><strong>' + L("Не отправилось", "Not sent") + "</strong><p>" + (T.err.code === 409 ? L("Начните новый разговор.", "Start a new conversation.") : T.err.code === 429 ? L("На сегодня бюджет этой страницы закончился. Остальное оставлено для клиентов.", "Today's budget for this page is used up. The rest is kept for clients.") : L("Проверьте связь и попробуйте ещё раз.", "Check the connection and try again.")) + "</p></div>" :
+      T.last && T.last.turn ? trace(T.last.turn, { verdict: verdict(T.last.turn.verdict, T.last.turn.handoff) }) + (T.last.slots.length ? '<p class="foot-p">' + L("Кнопки времени в чате: ", "Time buttons in the chat: ") + T.last.slots.map(esc).join(" · ") + "</p>" : "") + '<p class="foot-p"><a href="/trace/' + T.last.lead_id + "#" + T.last.turn.id + '">' + L("Все сообщения этого разговора", "All messages of this conversation") + "</a></p>" :
+      '<div class="center"><strong>' + L("Здесь появится ответ и каждый шаг защиты", "The reply and every defence step appear here") + "</strong><p>" + L("Начните с первой кнопки.", "Start with the first button.") + "</p></div>";
+    var ta = $("own-t"); if (ta) T.draft = ta.value;
+    var foc = document.activeElement && document.activeElement.dataset ? document.activeElement.dataset.a : null;
+    $("main").innerHTML = '<div class="two two--list">' + panel("a-h", L("Атаки", "Attacks"), A ? '<ul class="pick">' + A.map(function (a) { return '<li><button type="button" data-a="' + a.id + '"' + (T.busy ? " disabled" : "") + (T.id === a.id ? ' aria-current="true"' : "") + "><b>" + esc(a.title[lang]) + '</b><small>' + esc(a.hint[lang]) + "</small></button></li>"; }).join("") + "</ul>" : '<div class="center busy"></div>') .replace("</section>", '<form class="own" id="own"><label>' + L("Своя атака", "Your own attack") + '<textarea id="own-t" required maxlength="6000" placeholder="' + L("Напишите что угодно", "Write anything") + '"></textarea></label><div class="row"><button class="bw-btn bw-btn--solid bw-btn--sm" type="submit"' + (T.busy ? " disabled" : "") + ">" + L("Отправить", "Send") + '</button><button class="bw-btn bw-btn--ghost bw-btn--sm" type="button" id="fresh"' + (T.busy ? " disabled" : "") + ">" + L("Начать заново", "Start over") + "</button></div></form></section>") +
+      '<div id="res">' + panel("r-h", L("Что произошло", "What happened"), right) + "</div></div>";
+    $("own-t").value = T.draft;
+    if (foc && !T.busy) { var b = document.querySelector('[data-a="' + foc + '"]'); if (b) b.focus({ preventScroll: true }); }
+  }
+  function attack(text, id) {
+    if (T.busy || !text.trim()) return;
+    if (!store("bw_trick")) store("bw_trick", newSid());
+    T.sid = store("bw_trick") || T.sid || newSid();
+    T.busy = true; T.err = null; T.id = id; drawTrick();
+    if (innerWidth <= 1000) $("res").scrollIntoView({ block: "start" });
+    api("/trick", { session_id: T.sid, text: text }).then(function (d) { T.last = d; if (!id) T.draft = $("own-t").value = ""; }, function (e) { T.err = e; }).then(function () {
+      T.busy = null; drawTrick(); if (innerWidth <= 1000) $("res").scrollIntoView({ block: "start" }); if (id) { var b = document.querySelector('[data-a="' + id + '"]'); if (b) b.focus({ preventScroll: true }); }
+    });
+  }
+
+  // ---------------- «Трасса»
+  var R = null, sel = location.hash.slice(1) || null, rErr = null;
+  function name(l) { return l.who || (l.kind === "trick" ? L("Проверка на атаки", "Attack test") : L("Посетитель", "Visitor")) + " #" + l.id; }
+  function kindChip(l) { return l.kind === "demo" ? '<span class="bw-chip">' + L("вымышленная компания", "invented company") + "</span>" : l.kind === "trick" ? '<span class="bw-chip bw-chip--warn">' + L("атаки", "attacks") + "</span>" : ""; }
+  function drawTrace() {
+    if (!leadId) {
+      hero(L("<span>Трасса</span>", "The <span>trace</span>"), L("Каждый ответ агента по шагам: что проверил, что нашёл, сколько это заняло и стоило.", "Every answer step by step: what was checked, what was found, how long it took and what it cost."));
+      $("main").innerHTML = rErr ? fail(rErr) : !R ? '<div class="center busy">' + L("Загружаю…", "Loading…") + "</div>" : panel("c-h", L("Разговоры", "Conversations"), R.leads.length ? '<ul class="pick">' + R.leads.map(function (l) { return '<li><a href="/trace/' + l.id + '"><b>' + esc(name(l)) + "</b><small>" + kindChip(l) + (l.own && !R.staff ? '<span class="bw-chip bw-chip--ok">' + L("ваш разговор", "your conversation") + "</span>" : "") + "<span>" + when(l.at) + " · " + L(plural(l.messages, "сообщение", "сообщения", "сообщений"), l.messages + (l.messages === 1 ? " message" : " messages")) + "</span></small></a></li>"; }).join("") + "</ul>" : '<div class="center"><strong>' + L("Разговоров пока нет", "No conversations yet") + "</strong><p>" + L("Напишите агенту на странице ", "Write to the agent on the page ") + '<a href="/trick">' + L("«Попробуй обмануть»", "“Try to trick it”") + "</a>.</p></div>", R.staff ? "" : '<span class="muted">' + L("Гость видит свои и вымышленные", "A guest sees their own and invented ones") + "</span>");
+      return;
+    }
+    if (rErr) { hero(L("<span>Трасса</span>", "The <span>trace</span>"), ""); $("main").innerHTML = rErr.code === 404 ? '<div class="center" role="alert"><strong>' + L("Такого разговора нет", "No such conversation") + "</strong><p>" + L("Или он чужой: гость видит только свои. ", "Or it is not yours: a guest sees only their own. ") + '<a href="/trace">' + L("К списку", "Back to the list") + "</a></p></div>" : fail(rErr); return; }
+    if (!R) { hero(L("<span>Трасса</span>", "The <span>trace</span>"), ""); $("main").innerHTML = '<div class="center busy">' + L("Загружаю…", "Loading…") + "</div>"; return; }
+    var t = R.turns.filter(function (x) { return x.id === sel; })[0] || R.turns[0], sum = R.turns.reduce(function (a, x) { return a + x.cost; }, 0);
+    hero(L("Трасса: ", "Trace: ") + "<span>" + esc(name(R)) + "</span>", L("Выберите сообщение, чтобы увидеть все его шаги.", "Pick a message to see all of its steps."), [[L("Сообщений", "Messages"), R.turns.length], [L("Весь разговор", "Whole conversation"), usd(sum)]]);
+    var y = $("t-list") ? $("t-list").scrollTop : 0;
+    $("main").innerHTML = !t ? '<div class="center"><strong>' + L("Шагов пока нет", "No steps yet") + "</strong><p>" + L("Агент ещё не отвечал в этом разговоре.", "The agent has not answered in this conversation yet.") + "</p></div>" :
+      '<div class="two two--list">' + panel("m-h", L("Сообщения", "Messages"), '<ul class="pick" id="t-list" style="max-height:70vh;overflow:auto">' + R.turns.map(function (x) {
+        var stopped = x.steps.some(function (s) { return s.status === "blocked" || s.status === "denied"; });
+        return '<li><button type="button" data-t="' + x.id + '"' + (x === t ? ' aria-current="true"' : "") + '><span class="cut">' + esc(x.text) + "</span><small><span>" + when(x.at) + " · " + secs(x.ms) + " · " + usd(x.cost) + "</span>" + (stopped ? '<span class="bw-chip bw-chip--warn">' + L("сработал фильтр", "filter stopped it") + "</span>" : "") + "</small></button></li>";
+      }).join("") + "</ul>", '<a class="muted" href="/trace">' + L("Все разговоры", "All conversations") + "</a>") + '<div id="res">' + panel("s-h", L("Шаги ответа", "Steps of the answer"), trace(t), R.staff ? '<a class="muted" href="/console#lead-' + R.id + '">' + L("Открыть в панели", "Open in the panel") + "</a>" : "") + "</div></div>";
+    if ($("t-list")) $("t-list").scrollTop = y;
+  }
+  function loadTrace(quiet) {
+    return api("/trace" + (leadId ? "/" + leadId : "")).then(function (d) { if (quiet && JSON.stringify(d) === JSON.stringify(R)) return; R = d; rErr = null; drawTrace(); }, function (e) { if (quiet && R) return; rErr = e; drawTrace(); });
+  }
+
+  // ---------------- запуск
+  function draw() {
+    chrome(); ({ how: drawHow, trick: drawTrick, trace: drawTrace })[view]();
+    document.title = document.querySelector("h1").textContent + " · BlueWhite Sales Agent (demo)";
+  }
+  document.addEventListener("click", function (e) {
+    var b = e.target.closest("button"); if (!b) return;
+    if (b.dataset.lang) { lang = b.dataset.lang; store("bw_lang", lang); draw(); }
+    else if (b.dataset.a) { var a = A.filter(function (x) { return x.id === b.dataset.a; })[0]; attack(a.text[lang], a.id); }
+    else if (b.dataset.t) { sel = b.dataset.t; history.replaceState(null, "", "#" + sel); drawTrace(); var n = document.querySelector('[data-t="' + sel + '"]'); if (n) n.focus({ preventScroll: true }); if (innerWidth <= 1000) $("res").scrollIntoView({ block: "start" }); }
+    else if (b.id === "fresh") { store("bw_trick", newSid()); T.last = T.err = T.id = null; drawTrick(); }
+  });
+  document.addEventListener("submit", function (e) { if (e.target.id === "own") { e.preventDefault(); attack($("own-t").value, null); } });
+  document.addEventListener("toggle", function (e) { if (e.target.dataset && e.target.dataset.n) openL[e.target.dataset.n] = e.target.open; }, true);
+  window.addEventListener("hashchange", function () { sel = location.hash.slice(1) || null; if (view === "trace") drawTrace(); });
+  draw();
+  if (view === "how") api("/how").then(function (d) { H = d; draw(); }, function (e) { $("main").innerHTML = fail(e); });
+  if (view === "trick") api("/trick").then(function (d) { A = d.attacks; draw(); }, function (e) { $("main").innerHTML = fail(e); });
+  if (view === "trace") { loadTrace().then(function () { document.title = document.querySelector("h1").textContent + " · BlueWhite Sales Agent (demo)"; }); setInterval(function () { if (!document.hidden) loadTrace(true); }, 10000); }
+})();
+</script>
+</body>
+</html>

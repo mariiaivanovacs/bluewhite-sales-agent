@@ -150,6 +150,7 @@
   .tabs button { all: unset; cursor: pointer; }
   .view[hidden] { display: none !important; }
   .bubble { white-space: pre-wrap; overflow-wrap: anywhere; }
+  .bubble .tr { color: inherit; }
   .flag { display: inline-block; margin-top: 6px; font-size: 11px; padding: 1px 8px; border-radius: 6px; background: #F1F6FA; color: var(--bw-muted); }
   .t-msg.agent .flag { background: rgba(255,255,255,.18); color: #fff; }
   .thread:not(.tech) .flag, .thread:not(.tech) br.fl { display: none; }
@@ -447,7 +448,7 @@
     </div>
   </div>
 </main>
-<footer class="foot"><span class="demo-note">Demo by Maria Ivanova, not an official Blue White product</span><span class="live" id="live" role="status"><i></i><span>Connecting…</span></span></footer>
+<footer class="foot"><span class="demo-note">Demo by Maria Ivanova, not an official Blue White product</span><a href="/how" target="_blank" rel="noopener" style="font-size:12px;margin-right:auto">How it works ↗</a><span class="live" id="live" role="status"><i></i><span>Connecting…</span></span></footer>
 
 
 <dialog class="dlg" id="ask" aria-labelledby="ask-h"><h2 id="ask-h"></h2><p id="ask-p"></p><div class="end"><button type="button" class="bw-btn bw-btn--ghost bw-btn--sm" value="no">Cancel</button><button type="button" class="bw-btn bw-btn--solid bw-btn--sm" value="yes"></button></div></dialog>
@@ -765,7 +766,7 @@
         (m.stage ? '<span class="flag">stage: ' + esc(m.stage) + "</span> " : "") +
         (m.redacted && m.redacted.length ? '<span class="flag">removed: ' + esc(m.redacted.join(", ")) + "</span> " : "") +
         (m.request_id ? '<span class="flag" title="Request id: every step of this answer in the trace">req ' + esc(m.request_id.slice(0, 8)) + "</span>" : "");
-      return out + '<div class="t-msg ' + (human ? "agent human" : agent ? "agent" : "lead") + '">' + chip(m.channel, true) + '<div class="bubble"><span class="by">' + (human ? "Manager" : m.route === "followup" ? "Agent, reminder" : agent ? "Agent" : esc(l.name || "Lead")) + " · " + hhmm(m.at) + "</span>" + esc(m.text).replace(/\*\*([^*\n]+)\*\*/g, "<b>$1</b>") + (flags ? '<br class="fl">' + flags : "") + "</div></div>";
+      return out + '<div class="t-msg ' + (human ? "agent human" : agent ? "agent" : "lead") + '">' + chip(m.channel, true) + '<div class="bubble"><span class="by">' + (human ? "Manager" : m.route === "followup" ? "Agent, reminder" : agent ? "Agent" : esc(l.name || "Lead")) + " · " + hhmm(m.at) + (agent && m.request_id ? ' · <a class="tr" href="/trace/' + l.id + "#" + esc(m.request_id) + '" target="_blank" rel="noopener" title="Every step of this answer">steps</a>' : "") + "</span>" + esc(m.text).replace(/\*\*([^*\n]+)\*\*/g, "<b>$1</b>") + (flags ? '<br class="fl">' + flags : "") + "</div></div>";
     }).join("") || '<div class="center">No messages yet.</div>';
   }
   function hhmm(iso) { var d = new Date(iso); return ("0" + d.getHours()).slice(-2) + ":" + ("0" + d.getMinutes()).slice(-2); }
