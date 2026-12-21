@@ -91,7 +91,7 @@ def lead_score(lead_id: int) -> dict:
 def handoff_to_manager(lead_id: int, reason: str, urgency: str) -> dict:
     with session() as db:
         identity.set_fact(db, lead_id, "handoff", f"{urgency}: {reason}"[:500], source="agent")
-    integrations.get("messenger").send("manager", f"Лид #{lead_id} ({urgency}): {reason}")
+    integrations.get("messenger", lead_id).send("manager", f"Лид #{lead_id} ({urgency}): {reason}")
     return {"ok": True, "manager_notified": True}
 
 
@@ -123,7 +123,7 @@ def channel_send(lead_id: int, channel: str, text: str) -> dict:
         raise ToolDenied("rate limit: one proactive message per minute per lead")
     ext = links[channel][0]
     if channel == "telegram":
-        integrations.get("messenger").send(ext, text)
+        integrations.get("messenger", lead_id).send(ext, text)
     elif channel == "email":
         from channels.email import send_to_lead
         if not send_to_lead(lead_id, ext, text, lang=_lang(lead_id)):
@@ -267,7 +267,7 @@ def calendar_book(lead_id: int, slot_id: str) -> dict:
 def _calendar_down(lead_id: int, e: Exception):
     log.exception("calendar failed for lead %s", lead_id)
     try:
-        integrations.get("messenger").send("manager", f"Календарь недоступен для лида #{lead_id}: {str(e)[:150]}. "
+        integrations.get("messenger", lead_id).send("manager", f"Календарь недоступен для лида #{lead_id}: {str(e)[:150]}. "
                                                       "Время встречи нужно подтвердить вручную.")
     except Exception:
         log.exception("manager notification failed")

@@ -64,6 +64,7 @@ class Lead(Base):
     name: Mapped[str | None] = mapped_column(String(120))
     language: Mapped[str | None] = mapped_column(String(5))
     paused_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))  # разговор ведёт человек
+    demo: Mapped[str | None] = mapped_column(String(40))  # сценарий симулятора; None = настоящий лид
 
 
 class ChannelLink(Base):

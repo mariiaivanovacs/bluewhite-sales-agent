@@ -167,7 +167,7 @@ def _notify_manager(pid: int) -> None:
               "✏️ Поправить — пришлю текст, вы измените его прямо здесь, в чате",
               "✕ Не отправлять — клиенту ничего не уйдёт", "", f"— Текст письма{' (с вашей правкой)' if p.edited else ''} —", f"Тема: {p.subject}", "", p.body]
     try:
-        integrations.get("messenger").send("manager", "\n".join(lines), buttons=[
+        integrations.get("messenger", p.lead_id).send("manager", "\n".join(lines), buttons=[
             ("✅ Отправить", f"prop:send:{pid}"), ("✏️ Поправить", f"prop:edit:{pid}"), ("✕ Не отправлять", f"prop:reject:{pid}")])
     except Exception:
         log.exception("manager notification about proposal %s failed", pid)

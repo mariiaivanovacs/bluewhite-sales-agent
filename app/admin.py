@@ -5,9 +5,7 @@
 import logging
 import re
 from datetime import UTC, datetime
-from email.message import EmailMessage as Mime
-from email.utils import make_msgid
-from typing import Annotated
+from typing import Annotated, Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response
 from fastapi.concurrency import run_in_threadpool
@@ -15,7 +13,7 @@ from pydantic import BaseModel, Field
 from sqlalchemy import desc, func, select
 from sqlalchemy.dialects.postgresql import distinct_on
 
-from app import auth, control, crm, guards, identity, kb, kb_docs, scoring, tools
+from app import activity, auth, autopilot, control, crm, guards, identity, kb, kb_docs, outbound, scoring, tools
 from app.auth import panel_request, require_admin, require_manager
 from app.db import session
 from app.llm import BudgetExceeded
@@ -28,7 +26,7 @@ log = logging.getLogger("admin")
 FILTERED = {"template:vendor_spam", "template:jobseeker", "template:injection"}
 STAGE_LABEL = {"contact": "Contact", "diagnosis": "Diagnosis", "qualify": "Qualifying", "solution": "Solution",
                "objections": "Objection", "book": "Ready to book", "booked": "Meeting booked", "nurture": "Nurture", "manager": "Manager",
-               "follow_up": "Follow-up"}
+               "follow_up": "Reminded"}
 STAGE_TONE = {"book": "ok", "booked": "ok", "manager": "warn", "objections": "warn", "nurture": ""}
 
 
@@ -178,6 +176,7 @@ def leads(req: Request):
                 "last_by": "lead" if last.direction == "in" else "manager" if route == "manager" else "agent",
                 "last_in_at": in_by[i].created_at.isoformat() if i in in_by else None,
                 "messages": n, "proposal": prop_by.get(i), "paused": lead.paused_at is not None,
+                "demo": bool(lead.demo),
             })
         midnight = datetime.now(UTC).replace(hour=0, minute=0, second=0, microsecond=0)
         mails_today = db.scalar(select(func.count()).select_from(EmailMessage)
@@ -222,7 +221,7 @@ def lead(lead_id: int, req: Request):
             "label": scoring.label(pts), "why": scoring.in_english(why), "channels": channels,
             "stage": stage, "tone": tone, "language": lead.language, "since": lead.created_at.isoformat(),
             "duplicate_of": lead.possible_duplicate_of, "thread": thread, "emails": emails,
-            "paused": lead.paused_at is not None}
+            "paused": lead.paused_at is not None, "demo": bool(lead.demo)}
     if guest:  # внутренняя кухня агентства: черновик предложения, CRM, похожие лиды
         out |= {"proposal": None, "crm": None, "duplicate_of": None, "emails": []}
     return out
@@ -264,32 +263,14 @@ def human_reply(lead_id: int, body: HumanReply):
         lead.paused_at = was or func.now()  # часы базы, как у сообщений; до отправки: агент не должен ответить одновременно
     try:
         with span("admin", "human_reply", lead_id=lid, channel=ch, chars=len(text)):
-            _deliver(lid, ch, links, text, lang)
-    except HTTPException:
+            outbound.deliver(lid, ch, links, text, lang)
+    except outbound.DeliveryError as e:
         with session() as db:  # не ушло: возвращаем как было
             identity._active(db, lid).paused_at = was
-        raise
+        raise HTTPException(e.status, str(e)) from e
     with session() as db:
         identity.add_message(db, lid, ch, "out", text, meta={"route": "manager"})
     return {"ok": True, "channel": ch}
-
-
-def _deliver(lid: int, ch: str, links: dict, text: str, lang: str) -> None:
-    if ch == "telegram":
-        from channels.telegram import Bot
-        token = get_settings().telegram_bot_token
-        if not token or not links.get("telegram"):
-            raise HTTPException(503, "The Telegram bot is not connected.")
-        try:
-            Bot(token).send(links["telegram"][0], text)
-        except Exception as e:
-            log.exception("manager reply to lead %s failed", lid)
-            raise HTTPException(502, "Telegram did not accept the message. Try again.") from e
-    elif ch == "email":
-        from channels import email as mail
-        if not links.get("email") or not mail.send_to_lead(lid, links["email"][0], text, lang):
-            raise HTTPException(502, "The email was not sent. Try again.")
-    # web: виджет сам забирает новые сообщения
 
 
 @staff.post("/leads/{lead_id}/merge")
@@ -476,9 +457,6 @@ def simulate(body: LeadMail):
         identity.normalize("email", sender)
     except identity.IdentityError as e:
         raise HTTPException(422, "not an email address") from e
-    m = Mime()
-    m["From"] = sender
-    m["To"] = get_settings().mail_address or "demo-mailbox@bluewhite.demo"
     subj = body.subject
     if body.in_reply_to:
         with session() as db:
@@ -486,14 +464,7 @@ def simulate(body: LeadMail):
         if orig is None:
             raise HTTPException(404, "no such email")
         subj = subj or ("Re: " + (orig.subject or "").removeprefix("Re: "))
-        m["In-Reply-To"] = body.in_reply_to
-        m["References"] = body.in_reply_to
-    m["Subject"] = subj or "(no subject)"
-    m["Message-ID"] = make_msgid(domain=sender.split("@")[1])
-    dom = sender.split("@")[1]
-    verdict = "pass" if body.authenticated else "fail"
-    m["Authentication-Results"] = f"demo; dkim={verdict} header.i=@{dom}; spf={verdict} smtp.mailfrom={dom}"
-    m.set_content(body.body)
+    m = ch.fake_letter(sender, subj, body.body, body.in_reply_to, body.authenticated)
     outcome = ch.process(m, simulated=True)
     return {"outcome": outcome, "message_id": m["Message-ID"]}
 
@@ -527,7 +498,7 @@ def calendar_week(start: str | None = None):
             at = datetime.fromisoformat(at_s)
             f = tools.facts_of(lid)
             tz, assumed = meetings.lead_tz(f)
-            items.append({"lead_id": lid, "who": f.get("company") or lead.name or f"Visitor #{lid}",
+            items.append({"lead_id": lid, "demo": bool(lead.demo), "who": f.get("company") or lead.name or f"Visitor #{lid}",
                           "name": lead.name or f.get("name"), "at": at.isoformat(),
                           "day": at.astimezone(riga).date().isoformat(), "time": at.astimezone(riga).strftime("%H:%M"),
                           "lead_time": None if assumed or tz == get_settings().meeting_tz
@@ -592,6 +563,46 @@ def crm_pipeline():
             "pipeline_eur_month": total}
 
 
+# ---------------------------------------------------------------- автономный режим (docs/autopilot.md)
+
+@staff.get("/autopilot")
+def autopilot_state():
+    from jobs import digest, followups, simulator
+    now = datetime.now(UTC)
+    plan = [{"lead_id": lead.id, "who": tools.facts_of(lead.id).get("company") or lead.name or f"Visitor #{lead.id}",
+             "demo": bool(lead.demo), "n": c.n, "at": max(c.at, now).isoformat(), "channel": c.channel}
+            for lead, c in followups.planned(now)[:10]]
+    return {"on": {k: autopilot.on(k) for k in autopilot.SWITCHES}, "alive": autopilot.alive(now),
+            "paused": control.paused(), "telegram": get_settings().messenger_mode == "telegram",
+            "digest_at": digest.next_at(now).isoformat(), "demo_at": simulator.next_slot(now).isoformat(),
+            "demo_running": bool(simulator.running(now)), "planned": plan, "feed": activity.feed(now)}
+
+
+class SwitchIn(BaseModel):
+    name: Literal["followups", "digest", "demo"]
+    on: bool
+
+
+@staff.put("/autopilot")
+def autopilot_switch(body: SwitchIn, role: Annotated[str, Depends(require_admin)]):
+    with span("admin", "autopilot", switch=body.name, on=body.on, role=role):
+        autopilot.switch(body.name, body.on, role)
+    return {"on": {k: autopilot.on(k) for k in autopilot.SWITCHES}}
+
+
+@staff.post("/autopilot/demo")
+def autopilot_demo(role: Annotated[str, Depends(require_admin)]):
+    """Прислать демо-лида сейчас, не дожидаясь ночи."""
+    from jobs import simulator
+    now = datetime.now(UTC)
+    if not autopilot.alive(now):
+        raise HTTPException(503, "The background process is not running, so nobody would write as the lead.")
+    try:
+        return {"id": simulator.start(now)}
+    except simulator.DemoDenied as e:
+        raise HTTPException(409, str(e)) from e
+
+
 # ---------------------------------------------------------------- база знаний
 
 def _kb(fn, *a):
@@ -606,6 +617,39 @@ def _kb(fn, *a):
 @staff.get("/kb")
 def kb_list():
     return kb_docs.listing()
+
+
+class GapAnswer(BaseModel):
+    answer: str = Field(min_length=20, max_length=4000)
+
+
+def _gap(key: str) -> dict:
+    from jobs import kb_gaps
+    g = next((g for g in kb_gaps.find(datetime.now(UTC)) if g["key"] == key), None)
+    if not g:
+        raise HTTPException(404, "This question is already closed.")
+    return g
+
+
+@staff.get("/kb/gaps")
+def kb_gaps_list():
+    """Вопросы лидов за неделю, на которые в базе ничего не нашлось."""
+    from jobs import kb_gaps
+    return {"gaps": kb_gaps.find(datetime.now(UTC))[:20]}
+
+
+@staff.post("/kb/gaps/{key}/answer")
+def kb_gap_answer(key: str, body: GapAnswer, req: Request):
+    from jobs import kb_gaps
+    return _kb(kb_gaps.answer, key, _gap(key)["topic"], body.answer.strip(), auth.role_of(req))
+
+
+@staff.post("/kb/gaps/{key}/dismiss")
+def kb_gap_dismiss(key: str, req: Request):
+    from jobs import kb_gaps
+    _gap(key)
+    kb_gaps.close(key, auth.role_of(req))
+    return {"ok": True}
 
 
 @staff.get("/kb/search")

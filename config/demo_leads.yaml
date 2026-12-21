@@ -1,0 +1,42 @@
+# Сценарии симулятора. Все компании вымышленные, адреса в зоне .example (письма туда уйти не могут).
+# Шаг: текст или {pick_slot: "..."}: лид выбирает первое предложенное время; {slot} = подпись времени.
+night_slots: ["22:30", "01:00", "03:30", "06:00"]   # время Риги, по одному лиду
+keep_days: 7                                         # старше удаляются сами
+scenarios:
+  - id: manufacturer
+    channel: email
+    email: andris@baltpress.example
+    subject: Клиенты в Германии
+    steps:
+      - "Здравствуйте! Мы Baltpress, делаем промышленные прессы в Елгаве. Хотим выйти на заводы по переработке металла в Германии. Своего отдела продаж за границей нет, средний контракт около 60 000 €. Бюджет до 2 500 € в месяц, начать хотим в январе. Я владелец. С чего лучше начать?"
+      - "Звучит разумно. Давайте созвонимся на этой или следующей неделе, какое время есть?"
+      - pick_slot: "Подходит {slot}, записывайте."
+      - pick_slot: "Подходит {slot}, записывайте."
+  - id: geo_marketer
+    channel: web
+    steps:
+      - "Hi, I run marketing at Nordheim Kitchens. When people ask ChatGPT for kitchen suppliers in Denmark it recommends our competitors, never us. Can you do something about that?"
+      - "We sell to property developers in Denmark and Sweden, average order is about 30 000 €. I decide on the budget, around 1 200 € a month. How long before we see any change?"
+      - "Makes sense, thank you. I need to discuss it with our director first."
+  - id: vendor
+    channel: web
+    steps:
+      - "Hello dear! We sell high quality SEO backlinks, DA 70+, only 5 dollars each. 1000 links ready today, do you want to buy a package for your agency?"
+  - id: uk_proposal
+    channel: email
+    email: helen@tidewell.example
+    subject: LinkedIn outreach for a UK HVAC firm
+    steps:
+      - "Hi, I'm Helen, managing director at Tidewell, we install commercial HVAC in the UK. We want to reach facility managers in London through LinkedIn. Budget is about 1 500 £ a month, average project is 45 000 £, and we want to start next month. What would you do for us and what does it cost?"
+      - "That works. Please send me a written proposal for LinkedIn outreach, I'd like to show it to my partner."
+  - id: small_site
+    channel: web
+    steps:
+      - "Добрый день, мне нужен сайт для кофейни, бюджет 100 евро. Возьмётесь?"
+      - "Понятно, спасибо. Подумаю, пока не готов."
+  - id: burned_before
+    channel: web
+    steps:
+      - "Здравствуйте. У нас логистическая компания в Риге, ищем грузоотправителей в Польше. Прошлое агентство взяло деньги и прислало только отчёты. Чем вы отличаетесь?"
+      - "Хорошо. Бюджет около 1 500 € в месяц, решаю я, начать можем через месяц-два. Сколько встреч гарантируете?"
+      - "Ок, это честный ответ. Вернусь к вам с вопросами."

@@ -266,8 +266,30 @@
   .panel { overflow: clip; }
   #reader { overflow-y: auto; }
   .drop input:focus-visible + label { box-shadow: var(--bw-focus); }
+  .auto { display: grid; grid-template-columns: minmax(0, 1fr) 340px; gap: 18px; align-items: start; }
+  .auto > div { display: grid; gap: 18px; }
+  .sums { display: flex; flex-wrap: wrap; gap: 6px 22px; padding: 12px 18px; border-bottom: 1px solid var(--bw-line); font-size: 13px; color: var(--bw-muted); }
+  .sums b { color: var(--bw-navy-900); font-size: 15px; }
+  .done { padding: 14px 18px; border-top: 1px solid var(--bw-line); }
+  .done:first-of-type { border-top: 0; }
+  .done h3 { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; font-size: 14px; font-weight: 600; margin: 0 0 8px; }
+  .done h3 .bw-chip { padding: 1px 8px; font-size: 11.5px; }
+  .done ol { list-style: none; margin: 0; padding: 0; display: grid; gap: 5px; font-size: 13px; }
+  .done li { display: grid; grid-template-columns: 92px minmax(0, 1fr); gap: 10px; }
+  .done time { color: var(--bw-muted); font-variant-numeric: tabular-nums; }
+  .done .ok { color: #1C6B3F; font-weight: 600; } .done .warn { color: #7A5300; font-weight: 600; } .done .bad { color: var(--bw-danger, #A3281F); font-weight: 600; }
+  .swl { list-style: none; margin: 0; padding: 0; }
+  .swl li { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 4px 12px; padding: 14px 18px; border-top: 1px solid var(--bw-line); font-size: 13px; }
+  .swl li:first-child { border-top: 0; }
+  .swl b { font-size: 14px; font-weight: 600; } .swl p { grid-column: 1 / -1; margin: 0; color: var(--bw-muted); line-height: 1.45; }
+  .sw { position: relative; width: 44px; height: 26px; border: 0; border-radius: 13px; background: #8A9BAA; cursor: pointer; padding: 0; }
+  .sw::after { content: ""; position: absolute; top: 3px; left: 3px; width: 20px; height: 20px; border-radius: 50%; background: #fff; transition: transform .15s; }
+  .sw[aria-checked="true"] { background: var(--bw-blue-700); } .sw[aria-checked="true"]::after { transform: translateX(18px); }
+  .sw:disabled { opacity: .5; cursor: not-allowed; }
+  @media (max-width: 1000px) { .auto { grid-template-columns: minmax(0, 1fr); } .auto > div:last-child { order: -1; } }
   .kb-form { display: flex; gap: 8px; align-items: end; }
   .kb-form label { flex: 1; min-width: 0; }
+  .kb-gap label { display: block; margin-top: 10px; font-size: 12.5px; color: var(--bw-muted); } .kb-gap textarea { width: 100%; margin-top: 4px; }
   .kb-form .bw-btn { flex: none; }
   @media (max-width: 1100px) { .cal-wrap { grid-template-columns: minmax(0, 1fr); } }
   @media (max-width: 1100px) { #view-kb .layout, #view-mail .layout { grid-template-columns: minmax(0, 1fr); } #view-mail { overflow-y: auto; } #view-mail .layout { flex: none; } #view-mail .mlist { max-height: 420px; } }
@@ -321,6 +343,7 @@
     <a href="#calendar" data-view="calendar" data-staff>Calendar</a>
     <a href="#crm" data-view="crm" data-staff>CRM</a>
     <a href="#kb" data-view="kb" data-staff>Knowledge</a>
+    <a href="#autopilot" data-view="autopilot" data-staff>Autopilot</a>
     <a href="#mail" data-view="mail" data-staff>Demo mailbox</a>
     <a href="/demo#chat" target="_blank" rel="noopener">Widget ↗</a>
   </nav>
@@ -373,6 +396,19 @@
     <div class="board" id="crm-board"><div class="skel" aria-hidden="true"><div></div><div></div></div></div>
   </div>
 
+  <!-- AUTOPILOT -->
+  <div class="view" id="view-autopilot" hidden>
+    <h1 class="sr-only">Autopilot</h1>
+    <div class="banner" id="auto-warn" role="alert" hidden></div>
+    <div class="auto">
+      <section class="panel" aria-labelledby="auto-h"><div class="panel-h"><h2 id="auto-h">What the agent did on its own</h2><span class="muted" id="auto-tz">Last 24 hours</span></div><div id="auto-feed"><div class="skel" aria-hidden="true"><div></div><div></div><div></div></div></div></section>
+      <div>
+        <section class="panel" aria-labelledby="sw-h"><div class="panel-h"><h2 id="sw-h">What it may do alone</h2></div><div id="auto-sw"><div class="skel" aria-hidden="true"><div></div><div></div></div></div></section>
+        <section class="panel" aria-labelledby="next-h"><div class="panel-h"><h2 id="next-h">Next reminders</h2></div><div id="auto-next"></div></section>
+      </div>
+    </div>
+  </div>
+
   <!-- MAILBOX -->
   <div class="view" id="view-mail" hidden>
     <div class="toolbar">
@@ -404,6 +440,7 @@
             <form class="kb-form" id="kb-url"><label>Or a link to a public page<input type="url" name="url" required maxlength="500" placeholder="https://…"></label><button class="bw-btn bw-btn--solid bw-btn--sm" type="submit">Add</button></form>
             <p class="result" id="kb-msg" role="status" style="margin:0"></p>
           </div></section>
+        <section class="panel" aria-labelledby="gap-h"><div class="panel-h"><h2 id="gap-h">Questions without an answer</h2></div><div id="kb-gaps"></div></section>
         <section class="panel" aria-labelledby="kb-try-h"><div class="panel-h"><h2 id="kb-try-h">Check what the agent finds</h2></div>
           <div class="compose" style="border-top:0"><form class="kb-form" id="kb-try"><label>A client's question<input type="search" name="q" required minlength="2" maxlength="300" placeholder="e.g. How long does an SEO audit take?"></label><button class="bw-btn bw-btn--outline bw-btn--sm" type="submit">Check</button></form><div id="kb-hits" aria-live="polite"></div></div></section>
       </div>
@@ -479,12 +516,13 @@
   // ---------------- адрес страницы: #leads, #lead-12, #calendar… Работают «назад» и ссылки
   function route() {
     var h = location.hash.slice(1), m = h.match(/^lead-(\d+)$/), view = m ? "leads" : h;
-    if (["calendar", "crm", "kb", "mail"].indexOf(view) < 0 || !staff()) view = "leads";
+    if (["calendar", "crm", "kb", "mail", "autopilot"].indexOf(view) < 0 || !staff()) view = "leads";
     state.view = view;
     document.querySelectorAll(".view").forEach(function (v) { v.hidden = v.id !== "view-" + view; });
     document.querySelectorAll(".tabs a[data-view]").forEach(function (a) { if (a.dataset.view === view) a.setAttribute("aria-current", "page"); else a.removeAttribute("aria-current"); });
+    var tab = document.querySelector(".tabs a[aria-current]"); if (tab) tab.parentNode.scrollLeft = tab.offsetLeft - (tab.parentNode.clientWidth - tab.offsetWidth) / 2;  // на телефоне вкладки листаются
     if (view === "leads") { if (m) openLead(+m[1]); else closeLead(); }
-    else ({ mail: loadMail, calendar: loadCal, crm: loadCrm, kb: loadKb })[view]();
+    else ({ mail: loadMail, calendar: loadCal, crm: loadCrm, kb: loadKb, autopilot: loadAuto })[view]();
     if (view !== "leads" || !state.loaded) loadLeads();
   }
 
@@ -510,7 +548,7 @@
           var m = byKey[day + " " + t], free = (d.free[day] || []).indexOf(t) >= 0;
           var past = new Date(day + "T" + t + ":00") < now;   // приблизительно: время браузера
           var cls = "c" + (m ? "" : free ? " free" : d.error ? "" : " busy") + (past ? " past" : "");
-          html += '<div class="' + cls + '" role="gridcell">' + (m ? '<a class="ev" href="#lead-' + m.lead_id + '" title="' + esc(m.who + " · " + m.time + (m.lead_time ? " · lead: " + m.lead_time : "")) + '">' + esc(m.time + " " + m.who) + "</a>" : (free ? '<span class="sr-only">' + t + " free</span>" : "")) + "</div>";
+          html += '<div class="' + cls + '" role="gridcell">' + (m ? '<a class="ev" href="#lead-' + m.lead_id + '" title="' + esc(m.who + " · " + m.time + (m.lead_time ? " · lead: " + m.lead_time : "")) + '">' + esc(m.time + " " + m.who + (m.demo ? " (demo)" : "")) + "</a>" : (free ? '<span class="sr-only">' + t + " free</span>" : "")) + "</div>";
         });
       }
       html += '</div><div class="legend"><span><i style="background:var(--bw-navy-800)"></i>Booked by the agent (click to open the lead)</span><span><i style="background:#E9F7EF;box-shadow:inset 3px 0 0 #8FD1A8"></i>Free in the calendar</span><span><i style="background:repeating-linear-gradient(135deg,#E3E7EB 0 3px,#F7F8FA 3px 6px)"></i>Busy or not bookable</span></div>';
@@ -620,7 +658,7 @@
         '<span class="sn">' + (l.last_by === "lead" ? "" : l.last_by === "manager" ? (staff() ? "You: " : "Manager: ") : "Agent: ") + esc(l.last || l.first) + "</span>" + (fresh ? '<span class="dot"><span class="sr-only">New message</span></span>' : "<span></span>") +
         '<span class="tags">' + tag(l.stage === "Manager" ? "Wants a manager" : l.stage, l.tone) +
         (l.proposal === "pending" || l.proposal === "failed" ? tag("Proposal to approve", "warn") : l.proposal === "sent" ? tag("Proposal sent", "ok") : "") +
-        (l.paused ? tag(staff() ? "You lead" : "With a manager", "warn") : "") + (l.duplicate_of ? tag("Duplicate?", "warn") : "") +
+        (l.paused ? tag(staff() ? "You lead" : "With a manager", "warn") : "") + (l.duplicate_of ? tag("Duplicate?", "warn") : "") + (l.demo ? tag("Demo") : "") +
         '<span class="end">' + l.channels.map(function (c) { return '<span title="' + CH[c][0] + '">' + ico(CH[c][1]) + "</span>"; }).join("") + '<span class="pts" title="Score, out of 100">' + l.score + "</span></span></span></a></li>";
     }).join("") + "</ul>");
   }
@@ -727,7 +765,7 @@
         (m.stage ? '<span class="flag">stage: ' + esc(m.stage) + "</span> " : "") +
         (m.redacted && m.redacted.length ? '<span class="flag">removed: ' + esc(m.redacted.join(", ")) + "</span> " : "") +
         (m.request_id ? '<span class="flag" title="Request id: every step of this answer in the trace">req ' + esc(m.request_id.slice(0, 8)) + "</span>" : "");
-      return out + '<div class="t-msg ' + (human ? "agent human" : agent ? "agent" : "lead") + '">' + chip(m.channel, true) + '<div class="bubble"><span class="by">' + (human ? "Manager" : agent ? "Agent" : esc(l.name || "Lead")) + " · " + hhmm(m.at) + "</span>" + esc(m.text).replace(/\*\*([^*\n]+)\*\*/g, "<b>$1</b>") + (flags ? '<br class="fl">' + flags : "") + "</div></div>";
+      return out + '<div class="t-msg ' + (human ? "agent human" : agent ? "agent" : "lead") + '">' + chip(m.channel, true) + '<div class="bubble"><span class="by">' + (human ? "Manager" : m.route === "followup" ? "Agent, reminder" : agent ? "Agent" : esc(l.name || "Lead")) + " · " + hhmm(m.at) + "</span>" + esc(m.text).replace(/\*\*([^*\n]+)\*\*/g, "<b>$1</b>") + (flags ? '<br class="fl">' + flags : "") + "</div></div>";
     }).join("") || '<div class="center">No messages yet.</div>';
   }
   function hhmm(iso) { var d = new Date(iso); return ("0" + d.getHours()).slice(-2) + ":" + ("0" + d.getMinutes()).slice(-2); }
@@ -1038,9 +1076,69 @@
   dlg.addEventListener("click", function (e) { if (e.target === dlg || e.target.hasAttribute("data-close")) dlg.close(); if (e.target.dataset.role) signIn({ role: e.target.dataset.role }); });
   document.getElementById("guest-login").addEventListener("click", askLogin);
 
+  // ---------------- автономный режим (docs/autopilot.md)
+  var MINE = Math.abs(new Date(new Date().toLocaleString("en-US", { timeZone: "Europe/Riga" })) - new Date(new Date().toLocaleString("en-US"))) > 6e4 ? " your time" : "";  // браузер не в Риге
+  function swRow(d, key, title, text) {
+    var admin = state.role === "admin";
+    return '<li><b id="sw-' + key + '">' + title + '</b><button type="button" class="sw" role="switch" data-sw="' + key + '" aria-checked="' + d.on[key] + '" aria-labelledby="sw-' + key + '"' + (admin ? "" : ' disabled title="Only an admin can change this"') + "></button><p>" + text + "</p>" +
+      (key === "demo" ? '<div><button type="button" class="bw-btn bw-btn--outline bw-btn--sm" data-demo' + (admin && !d.demo_running && d.alive && !d.paused ? "" : " disabled") + ">" + (d.demo_running ? "A demo lead is talking…" : "Send a demo lead now") + "</button></div>" : "") + "</li>";
+  }
+  function loadAuto() {
+    return get(API + "/autopilot").then(function (d) {
+      var warn = d.paused ? "<span><b>The agent is stopped for everyone.</b> No answers and no reminders until it is turned on.</span>" :
+        !d.alive ? "<span><b>The background process is not running.</b> Reminders, the digest and demo leads wait until it starts.</span>" : "";
+      put("auto-warn", warn); document.getElementById("auto-warn").hidden = !warn;
+      document.getElementById("auto-tz").textContent = "Last 24 hours" + (MINE ? "," + MINE : "");
+      var s = d.feed.summary, li = function (x) { return "<li><time>" + esc(when(x.at)) + "</time><span" + (x.tone ? ' class="' + x.tone + '"' : "") + ">" + esc(x.text) + "</span></li>"; };
+      put("auto-feed", d.feed.leads.length || d.feed.jobs.length ?
+        '<div class="sums"><span><b>' + s.leads + "</b> " + (s.leads === 1 ? "lead" : "leads") + "</span><span><b>" + s.alone + "</b> without any help from a person</span>" + (s.median_s != null ? "<span><b>" + s.median_s + " s</b> typical answer time</span>" : "") + "<span><b>" + s.booked + "</b> " + (s.booked === 1 ? "call" : "calls") + " booked</span><span><b>" + s.reminders + "</b> " + (s.reminders === 1 ? "reminder" : "reminders") + "</span></div>" +
+        (d.feed.jobs.length ? '<div class="done"><h3>Background tasks</h3><ol>' + d.feed.jobs.map(li).join("") + "</ol></div>" : "") +
+        d.feed.leads.map(function (x) {
+          return '<article class="done"><h3><a href="#lead-' + x.id + '">' + esc(x.who) + "</a>" + (x.demo ? '<span class="bw-chip">Demo lead</span>' : "") + (x.alone ? '<span class="bw-chip bw-chip--ok">No human help</span>' : '<span class="bw-chip">A person helped</span>') + "</h3><ol>" + x.steps.map(li).join("") + "</ol></article>";
+        }).join("") : '<div class="center"><div><strong>Nothing in the last 24 hours</strong><p>When a lead writes, every step the agent takes appears here with its time.</p></div></div>');
+      put("auto-sw", '<ul class="swl">' +
+        swRow(d, "followups", "Reminders", "If a lead goes silent, the agent writes after 24 hours and once more after 72. Never at night (22:00–8:00 for the lead), never after “not now” or when a person took over.") +
+        swRow(d, "digest", "Morning digest", "A summary for the manager in Telegram at 9:00 Riga time." + (d.on.digest ? " Next: " + esc(when(d.digest_at)) + MINE + "." : "") + (d.telegram ? "" : " Telegram is not connected, so it stays in demo mode.")) +
+        swRow(d, "demo", "Demo leads at night", "Invented companies write to the agent four times a night. It answers for real, but nothing leaves the panel: no real calendar, CRM, email or Telegram." + (d.on.demo ? " Next: " + esc(when(d.demo_at)) + MINE + "." : "")) + "</ul>");
+      put("auto-next", d.planned.length ? '<ul class="up">' + d.planned.map(function (p) {
+        return '<li><b><a href="#lead-' + p.lead_id + '">' + esc(p.who) + "</a></b>" + (p.demo ? "Demo · " : "") + "Reminder " + p.n + " of 2 by " + CH[p.channel][0] + ", " + esc(new Date(p.at) - new Date() < 60000 ? "now" : when(p.at) + MINE) + "</li>";
+      }).join("") + "</ul>" + (d.on.followups ? "" : '<p class="note" style="padding:0 18px 14px;margin:0">Reminders are off: these will not be sent.</p>') :
+        '<div class="center">Nobody to remind. Leads who wrote only in the web chat are skipped: there is nowhere to reach them.</div>');
+    }).catch(function (e) { put("auto-feed", '<div class="center" role="alert"><span class="err">Could not load this page (' + esc(e.message) + "). It will try again by itself.</span></div>"); });
+  }
+  document.getElementById("view-autopilot").addEventListener("click", function (e) {
+    var b = e.target.closest("[data-sw],[data-demo]"); if (!b) return;
+    if (b.hasAttribute("data-demo")) {
+      b.disabled = true;
+      api("POST", "/autopilot/demo").then(function () { toast("A demo lead will write in a few seconds."); return loadAuto(); }, function (x) { b.disabled = false; oops(x); });
+      return;
+    }
+    var key = b.dataset.sw, on = b.getAttribute("aria-checked") !== "true";
+    (on && key === "followups" ? ask("Turn on reminders?", "The agent will write to real leads who went silent, by email or Telegram, without asking you each time.", "Turn on") : Promise.resolve(true)).then(function (y) {
+      if (!y) return;
+      b.disabled = true;
+      api("PUT", "/autopilot", { name: key, on: on }).then(loadAuto, function (x) { oops(x); loadAuto(); }).then(function () { var n = document.querySelector("[data-sw=" + key + "]"); if (n) { n.disabled = false; n.focus(); } });
+    });
+  });
+
   // ---------------- база знаний
+  function loadGaps() {
+    return get(API + "/kb/gaps").then(function (d) {
+      if (document.querySelector("#kb-gaps textarea:focus, #kb-gaps form[data-dirty]")) return;  // менеджер пишет ответ: не стираем
+      put("kb-gaps", d.gaps.length ? '<ul class="kbl">' + d.gaps.map(function (g) {
+        return '<li data-key="' + g.key + '"><div class="t"><strong>' + esc(g.topic) + "</strong></div>" + g.asked.slice(-1).map(function (a) { return '<div class="muted">“' + esc(a.text.length > 160 ? a.text.slice(0, 160) + "…" : a.text) + '” · <a href="#lead-' + a.lead_id + '">open lead</a></div>'; }).join("") +
+          '<form class="kb-gap"><label>Your answer<textarea name="answer" class="field" rows="3" minlength="20" maxlength="4000" required placeholder="The agent will use it next time"></textarea></label><div class="acts"><button type="submit" class="bw-btn bw-btn--solid bw-btn--sm">Add to knowledge</button><button type="button" class="bw-btn bw-btn--ghost bw-btn--sm" data-skip>Dismiss</button></div></form></li>';
+      }).join("") + "</ul>" : '<div class="center">In the last 7 days the agent found something for every question.</div>');
+    }, function () { put("kb-gaps", '<div class="center"><span class="err">Could not load the questions.</span></div>'); });
+  }
+  var gaps = document.getElementById("kb-gaps");
+  gaps.addEventListener("input", function (e) { if (e.target.value.trim()) e.target.form.setAttribute("data-dirty", ""); else e.target.form.removeAttribute("data-dirty"); });
+  function gapDone(li, p, said) { var bs = li.querySelectorAll("button"); bs.forEach(function (b) { b.disabled = true; }); p.then(function () { li.querySelector("form").removeAttribute("data-dirty"); if (document.activeElement) document.activeElement.blur(); toast(said); return loadKb(); }, function (x) { bs.forEach(function (b) { b.disabled = false; }); oops(x); }); }
+  gaps.addEventListener("submit", function (e) { e.preventDefault(); var li = e.target.closest("li"); gapDone(li, api("POST", "/kb/gaps/" + li.dataset.key + "/answer", { answer: e.target.answer.value }), "Added. The agent can use it now."); });
+  gaps.addEventListener("click", function (e) { if (!e.target.hasAttribute("data-skip")) return; var li = e.target.closest("li"); gapDone(li, api("POST", "/kb/gaps/" + li.dataset.key + "/dismiss"), "Dismissed."); });
   function kbMsg(t, bad) { var m = document.getElementById("kb-msg"); m.textContent = t; m.className = "result" + (bad ? " err" : ""); }
   function loadKb() {
+    loadGaps();
     return get(API + "/kb").then(function (d) {
       document.getElementById("kb-site").textContent = "Website: " + d.site.pages + " pages" + (d.site.at ? ", read " + when(d.site.at) : "");
       var box = document.getElementById("kb-body");
@@ -1104,6 +1202,7 @@
     if (state.view === "mail" && about.indexOf("mail") >= 0) loadMail(true);
     if (state.view === "kb" && about.indexOf("kb") >= 0) loadKb();
     if (state.view === "crm") loadCrm();
+    if (state.view === "autopilot") loadAuto();
     if (state.view === "calendar" && Date.now() - calT > 20000) { calT = Date.now(); loadCal(); }  // календарь внешний: не чаще
   }
   function connect() {

@@ -11,7 +11,21 @@ _mock = {"crm": MockCRM(), "calendar": MockCalendar(), "mailer": MockMailer(), "
 _live: dict = {}
 
 
-def get(name: str):
+def is_demo(lead_id: int | None) -> bool:
+    """Лид из симулятора: для него внешние системы всегда ненастоящие, что бы ни стояло в настройках."""
+    if not lead_id:
+        return False
+    from app.db import session
+    from app.models import Lead
+    with session() as db:
+        lead = db.get(Lead, lead_id)
+        return bool(lead and lead.demo)
+
+
+def get(name: str, lead_id: int | None = None):
+    """lead_id передаём везде, где действие касается лида: так демо-лид не попадёт в настоящий календарь или CRM."""
+    if is_demo(lead_id):
+        return _mock[name]
     st = get_settings()
     if name == "mailer" and st.mail_mode == "gmail":  # почту можно включить раньше остальных интеграций
         if "mailer" not in _live:
@@ -38,4 +52,4 @@ def get(name: str):
     raise NotImplementedError(f"live {name} arrives in its slice (see docs/BUILD_PLAN.md)")
 
 
-__all__ = ["CRM", "Calendar", "Mailer", "Messenger", "get"]
+__all__ = ["CRM", "Calendar", "Mailer", "Messenger", "get", "is_demo"]

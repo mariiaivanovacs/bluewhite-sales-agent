@@ -138,7 +138,7 @@ def sync_lead(lead_id: int, force: bool = False) -> dict:
                 if delay:
                     time.sleep(delay)
                 try:
-                    out = integrations.get("crm").sync(payload)
+                    out = integrations.get("crm", lid).sync(payload)
                     break
                 except StaleId as e:  # запись удалили в HubSpot: забыть id и сразу создать заново
                     log.warning("crm: %s for lead %s, recreating", e, lid)
@@ -149,7 +149,7 @@ def sync_lead(lead_id: int, force: bool = False) -> dict:
                         payload["deal_id"] = None
                     payload["note"] = payload["note"] or f"Re-created after deletion in HubSpot. {facts.get('stage') or ''}".strip()
                     try:
-                        out = integrations.get("crm").sync(payload)
+                        out = integrations.get("crm", lid).sync(payload)
                         break
                     except Exception as e2:  # noqa: BLE001
                         last = str(e2)[:200]
@@ -163,7 +163,7 @@ def sync_lead(lead_id: int, force: bool = False) -> dict:
                 for k, v in (("crm_status", "failed"), ("crm_error", last)):
                     identity.set_fact(db, lid, k, v, source="crm")
                 if not was_failed:  # одно уведомление на серию сбоев, а не на каждое сообщение
-                    integrations.get("messenger").send(
+                    integrations.get("messenger", lid).send(
                         "manager", f"HubSpot: не удалось записать лида #{lid} ({last}). Повторить можно в панели.")
                 return {"status": "failed", "error": last}
             s.data.update(contact_id=out.get("contact_id"), deal_id=out.get("deal_id"), note_id=out.get("note_id"))

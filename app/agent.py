@@ -344,7 +344,7 @@ def _on_hold(lead_id: int, text: str, lang: str, ip: str | None) -> Reply | None
         told = any((m.meta or {}).get("route") in ("template:on_hold", "manager") and m.created_at >= since
                    for m in identity.thread(db, lead_id, last=30) if m.direction == "out")
     try:
-        integrations.get("messenger").send("manager", f"Лид #{lead_id} пишет, агент на паузе, ответьте в панели:\n"
+        integrations.get("messenger", lead_id).send("manager", f"Лид #{lead_id} пишет, агент на паузе, ответьте в панели:\n"
                                                       f"{text[:500]}\n{get_settings().public_base_url}"
                                                       f"/console#lead-{lead_id}")
     except Exception:
@@ -393,7 +393,7 @@ def _decide(lead_id: int, channel: str, text: str, lang: str, ip: str | None, ll
         llm.check_budget()
     except BudgetExceeded as e:
         log.warning("agent paused: %s", e)
-        integrations.get("messenger").send("manager", f"Агент на паузе: {e}. Лид #{lead_id} ждёт ответа.")
+        integrations.get("messenger", lead_id).send("manager", f"Агент на паузе: {e}. Лид #{lead_id} ждёт ответа.")
         return tmpl("paused")
     if guards.looks_like_injection(text):
         return tmpl("injection", "prompt_injection")
@@ -446,7 +446,7 @@ def _decide(lead_id: int, channel: str, text: str, lang: str, ip: str | None, ll
             return tmpl("paused")
         except Exception:
             log.exception("agent failed for lead %s", lead_id)
-            integrations.get("messenger").send("manager", f"Агент не смог ответить лиду #{lead_id}, нужен человек.")
+            integrations.get("messenger", lead_id).send("manager", f"Агент не смог ответить лиду #{lead_id}, нужен человек.")
             r = tmpl("error")
             r.handoff = True
             return r

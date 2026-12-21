@@ -144,7 +144,7 @@ def offer(lead_id: int, day: str | None = None, lang: str | None = None, now: da
         if start < now.date():
             raise MeetingDenied("that day is in the past")
     end = start if day else start + timedelta(days=LOOKAHEAD_DAYS)
-    raw = integrations.get("calendar").free_slots(start.isoformat(), end.isoformat(), tz)
+    raw = integrations.get("calendar", lead_id).free_slots(start.isoformat(), end.isoformat(), tz)
     starts = [datetime.fromisoformat(s) for s in raw]
     chosen = pick(starts, tz, now, one_day=bool(day))
     hm = _hhmm(time) if day else None
@@ -154,7 +154,7 @@ def offer(lead_id: int, day: str | None = None, lang: str | None = None, now: da
         if want is not None:
             chosen = [want] + [c for c in chosen if c != want][:MAX_SLOTS - 1]
     if not chosen and day:  # в этот день пусто: ближайшие другие дни
-        raw = integrations.get("calendar").free_slots(start.isoformat(),
+        raw = integrations.get("calendar", lead_id).free_slots(start.isoformat(),
                                                       (start + timedelta(days=LOOKAHEAD_DAYS)).isoformat(), tz)
         chosen = pick([datetime.fromisoformat(s) for s in raw], tz, now)
         note = "That day is fully booked; these are the nearest other times. Say so."
@@ -220,7 +220,7 @@ def book(lead_id: int, slot_id: str, lang: str | None = None, now: datetime | No
                                       f"market: {facts['market']}" if facts.get("market") else "") if x)[:500]
         with span("integration", "calendar_book", lead_id=lid, start=slot["start"]) as s:
             try:
-                out = integrations.get("calendar").book(start.astimezone(UTC).isoformat().replace("+00:00", "Z"),
+                out = integrations.get("calendar", lid).book(start.astimezone(UTC).isoformat().replace("+00:00", "Z"),
                                                         name, emails[0], tz, lang, notes)
             except SlotTaken:
                 s.status = "error"
@@ -241,7 +241,7 @@ def book(lead_id: int, slot_id: str, lang: str | None = None, now: datetime | No
                         + fresh.get("next", "")}
     when = label(start, tz, lang)
     try:
-        integrations.get("messenger").send(
+        integrations.get("messenger", lid).send(
             "manager", f"Встреча назначена: лид #{lid} {name}, {label(start, st.meeting_tz, 'ru')}.")
     except Exception:
         log.exception("manager notification about meeting failed")

@@ -15,8 +15,9 @@ import logging
 import re
 import time
 import uuid
+from email.message import EmailMessage as Mime
 from email.message import Message as MimeMessage
-from email.utils import parseaddr
+from email.utils import make_msgid, parseaddr
 
 from bs4 import BeautifulSoup
 from sqlalchemy import select
@@ -56,12 +57,12 @@ def send_to_lead(lead_id: int, to: str, body: str, lang: str = "ru", subject: st
     with span("channel", "email_send", lead_id=lead_id, channel="email") as s:
         full = body + SIGNATURE.get(lang, SIGNATURE["en"])
         try:
-            res = integrations.get("mailer").send(to, subj, full, reply_to_ids=refs or None)
+            res = integrations.get("mailer", lead_id).send(to, subj, full, reply_to_ids=refs or None)
         except Exception as e:
             s.status = "error"
             s.data["error"] = type(e).__name__
             log.exception("email to lead %s failed", lead_id)
-            integrations.get("messenger").send("manager", f"Не ушло письмо лиду #{lead_id}: {type(e).__name__}")
+            integrations.get("messenger", lead_id).send("manager", f"Не ушло письмо лиду #{lead_id}: {type(e).__name__}")
             with session() as db:
                 db.add(EmailMessage(message_id=f"<failed-{uuid.uuid4().hex}@bw>", lead_id=lead_id, direction="out",
                                     address=to.lower(), subject=subj, body=full, status="failed"))
@@ -147,6 +148,24 @@ def _remember(mid: str, addr: str, m: MimeMessage, body: str, status: str, lead_
         db.add(EmailMessage(message_id=mid, lead_id=lead_id, direction="in", address=addr or "?",
                             subject=(m.get("Subject") or "")[:300], body=guards.redact_sensitive(body)[0][:20000],
                             in_reply_to=refs[-1] if refs else None, status=status, simulated=simulated))
+
+
+def fake_letter(sender: str, subject: str | None, body: str, reply_to: str | None = None,
+                authenticated: bool = True) -> MimeMessage:
+    """Письмо «от лида» для демо: дальше оно идёт через тот же разбор, что и настоящее."""
+    dom = sender.split("@")[1]
+    verdict = "pass" if authenticated else "fail"
+    m = Mime()
+    m["From"] = sender
+    m["To"] = get_settings().mail_address or "demo-mailbox@bluewhite.demo"
+    if reply_to:
+        m["In-Reply-To"] = reply_to
+        m["References"] = reply_to
+    m["Subject"] = subject or "(no subject)"
+    m["Message-ID"] = make_msgid(domain=dom)
+    m["Authentication-Results"] = f"demo; dkim={verdict} header.i=@{dom}; spf={verdict} smtp.mailfrom={dom}"
+    m.set_content(body)
+    return m
 
 
 def process(m: MimeMessage, llm=None, simulated: bool = False) -> str:

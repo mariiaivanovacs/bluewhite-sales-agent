@@ -153,6 +153,7 @@ def merge(db: Session, keep_id: int, drop_id: int, reason: str) -> Lead:
         keep.name = keep.name or drop.name
         keep.language = keep.language or drop.language
         keep.paused_at = keep.paused_at or drop.paused_at
+        keep.demo = keep.demo if drop.demo else None   # склеили с настоящим: дальше это настоящий лид
         drop.status, drop.merged_into, drop.possible_duplicate_of = "merged", keep.id, None
         db.flush()
     return keep
