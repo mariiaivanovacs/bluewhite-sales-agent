@@ -8,6 +8,8 @@ import uuid
 from email.message import EmailMessage as Mime
 from email.utils import formataddr, make_msgid
 
+from app.letters import LOGO, LOGO_CID
+
 
 class GmailMailer:
     def __init__(self, st) -> None:
@@ -20,7 +22,8 @@ class GmailMailer:
     def _box(self) -> imaplib.IMAP4:
         return (imaplib.IMAP4_SSL if self.tls else imaplib.IMAP4)(*self.imap, timeout=20)
 
-    def build(self, to: str, subject: str, body: str, reply_to_ids: list[str] | None = None) -> Mime:
+    def build(self, to: str, subject: str, body: str, reply_to_ids: list[str] | None = None,
+              html: str | None = None) -> Mime:
         m = Mime()
         m["From"] = formataddr((self.name, self.address))
         m["To"] = to
@@ -31,11 +34,15 @@ class GmailMailer:
             m["References"] = " ".join(reply_to_ids[-10:])
         m["Auto-Submitted"] = "auto-replied" if reply_to_ids else "auto-generated"  # чужие автоответчики молчат
         m.set_content(body)
+        if html:
+            m.add_alternative(html, subtype="html")
+            if f"cid:{LOGO_CID}" in html:   # логотип внутри письма: внешние картинки почта часто прячет
+                m.get_payload()[1].add_related(LOGO.read_bytes(), "image", "png", cid=f"<{LOGO_CID}>")
         return m
 
     def send(self, to: str, subject: str, body: str, thread_id: str | None = None,
-             reply_to_ids: list[str] | None = None) -> dict:
-        m = self.build(to, subject, body, reply_to_ids)
+             reply_to_ids: list[str] | None = None, html: str | None = None) -> dict:
+        m = self.build(to, subject, body, reply_to_ids, html)
         with smtplib.SMTP(*self.smtp, timeout=20) as s:
             if self.tls:
                 s.starttls()

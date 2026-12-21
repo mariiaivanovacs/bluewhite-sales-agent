@@ -23,7 +23,7 @@ class SlotTaken(Exception):
 
 class Mailer(Protocol):
     def send(self, to: str, subject: str, body: str, thread_id: str | None = None,
-             reply_to_ids: list[str] | None = None) -> dict: ...
+             reply_to_ids: list[str] | None = None, html: str | None = None) -> dict: ...
 
 
 class Messenger(Protocol):

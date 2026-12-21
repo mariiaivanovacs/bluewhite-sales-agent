@@ -163,16 +163,17 @@ def channel_handoff_link(lead_id: int, target: str) -> dict:
 
 # ---------------------------------------------------------------- подтверждение почты
 
+# в теме кода нет: она остаётся на всю переписку («Re: …») и видна на заблокированном экране
 CODE_MAIL = {
-    "ru": ("Код подтверждения: {code}",
+    "ru": ("Код подтверждения Blue White Agency",
            ("Ваш код: {code}\n\nВведите его в чате на сайте или в Telegram. Код действует 15 минут.\n"
            "После этого можно отвечать прямо на это письмо, разговор продолжится.\n\n"
            "Если вы ничего не запрашивали, просто удалите письмо.")),
-    "lv": ("Apstiprinājuma kods: {code}",
+    "lv": ("Blue White Agency apstiprinājuma kods",
            ("Jūsu kods: {code}\n\nIevadiet to tērzēšanā mājaslapā vai Telegram. Kods ir derīgs 15 minūtes.\n"
            "Pēc tam varat atbildēt uz šo vēstuli, un saruna turpināsies.\n\n"
            "Ja neko nepieprasījāt, vienkārši izdzēsiet vēstuli.")),
-    "en": ("Verification code: {code}",
+    "en": ("Blue White Agency verification code",
            ("Your code: {code}\n\nType it in the chat on the website or in Telegram. It is valid for 15 minutes.\n"
            "After that you can reply to this email and the conversation will continue.\n\n"
            "If you did not ask for this, just delete the email.")),
@@ -208,7 +209,7 @@ def email_request_code(lead_id: int, email: str) -> dict:
                          .get(e.reason, e.reason)) from e
     from channels.email import send_to_lead
     subj, body = CODE_MAIL[lang]
-    if not send_to_lead(lead_id, to, body.format(code=code), lang, subject=subj.format(code=code), reply_to=[]):
+    if not send_to_lead(lead_id, to, body.format(code=code), lang, subject=subj, reply_to=[], kind="code"):
         raise ToolDenied("email could not be sent; the manager was notified")
     return {"sent_to": _mask(to), "expires_minutes": 15,
             "next": "ask them to type the 6-digit code from the email here; do not ask for it in any other way"}

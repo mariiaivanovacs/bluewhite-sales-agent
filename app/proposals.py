@@ -12,7 +12,7 @@ from itertools import combinations
 import yaml
 from sqlalchemy import func, select, text
 
-from app import identity, integrations, prices
+from app import identity, integrations, meetings, prices
 from app.db import session
 from app.models import Lead, LeadFact, Message, Proposal
 from app.settings import ROOT, get_settings
@@ -120,8 +120,15 @@ def render(lang: str, name: str | None, facts: dict, services: list[str], goal: 
     lines.append(t("Цены из нашего публичного прайса; точный объём закрепим вместе на созвоне.",
                    "Prices are from our public price list; the final scope we fix together on a call.",
                    "Cenas ir no mūsu publiskā cenrāža; precīzu apjomu saskaņosim kopā zvana laikā."))
-    lines.append(t("Если есть вопросы, просто ответьте на это письмо.", "Reply to this email if you have questions.",
-                   "Ja ir jautājumi, vienkārši atbildiet uz šo vēstuli."))
+    lines.append("")
+    if meetings.booked(facts) is not None:   # звонок уже назначен: день второй раз не спрашиваем
+        lines.append(t("Следующий шаг: обсудим это на нашем созвоне. Вопросы можно задать и здесь, ответом на письмо.",
+                       "Next step: we will go through it on our call. You can also ask questions here by replying.",
+                       "Nākamais solis: pārrunāsim to mūsu zvanā. Jautājumus varat uzdot arī šeit, atbildot uz vēstuli."))
+    else:
+        lines.append(t("Следующий шаг: ответьте на это письмо, какой день удобен для созвона. Вопросы тоже можно задать здесь.",
+                       "Next step: reply with a day that suits you for a call. You can ask questions here too.",
+                       "Nākamais solis: atbildiet uz šo vēstuli, kurā dienā Jums būtu ērti sazvanīties. Jautājumus arī varat uzdot šeit."))
     return subj, "\n".join(lines), monthly, once
 
 
@@ -250,7 +257,7 @@ def send(pid: int, by: str) -> dict:
     with span("proposal", "send", lead_id=lid, proposal_id=pid, by=by) as s:
         error = "email was not sent: see Demo mailbox / traces; press Retry"
         try:
-            mid = send_to_lead(lid, to, body, lang, subject=subj, reply_to=[])
+            mid = send_to_lead(lid, to, body, lang, subject=subj, reply_to=[], kind="proposal")
         except Exception:
             log.exception("sending proposal %s crashed", pid)
             mid, error = None, MAYBE_SENT

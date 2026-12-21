@@ -116,7 +116,7 @@ def test_code_from_the_letter_works_over_the_limit(monkeypatch):
     lid = say("codes-session-0000001").lead_id
     integrations.get("mailer").calls.clear()
     tools.email_request_code(lid, "anna@pumps.example")
-    code = integrations.get("mailer").calls[-1][1]["subject"].split()[-1]
+    code = integrations.get("mailer").calls[-1][1]["body"].split("\n")[0].split()[-1]
     monkeypatch.setattr(get_settings(), "rate_limit_per_ip_hour", 0)
     assert say("codes-session-0000001", code).route == "template:code_ok"
 

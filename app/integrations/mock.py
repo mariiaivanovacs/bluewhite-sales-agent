@@ -116,8 +116,8 @@ class MockMailer(_Recorder):
         self.inbox: list = []  # письма, которые «пришли» (тесты кладут сюда email.message.Message)
 
     def send(self, to: str, subject: str, body: str, thread_id: str | None = None,
-             reply_to_ids: list[str] | None = None) -> dict:
-        self._rec("send", to=to, subject=subject, body=body, thread_id=thread_id, reply_to_ids=reply_to_ids)
+             reply_to_ids: list[str] | None = None, html: str | None = None) -> dict:
+        self._rec("send", to=to, subject=subject, body=body, thread_id=thread_id, reply_to_ids=reply_to_ids, html=html)
         return {"message_id": f"<mock-{uuid.uuid4().hex}@bw.test>", "thread_id": thread_id}  # уникально и после перезапуска
 
     def fetch_unseen(self, limit: int = 20) -> list:

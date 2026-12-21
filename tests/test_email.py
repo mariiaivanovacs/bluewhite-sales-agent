@@ -1,5 +1,6 @@
 """Слайс 6: код на почту и почтовый канал. Почта подменена: ничего не уходит наружу."""
 
+import re
 from email.message import EmailMessage as Mime
 
 import pytest
@@ -53,7 +54,7 @@ def web_lead():
 
 def request_code(lead_id, addr=ADDR):
     out = tools.email_request_code(lead_id, addr)
-    code = mails()[-1]["subject"].split(": ")[1]
+    code = re.search(r"\d{6}", mails()[-1]["body"])[0]
     return out, code
 
 

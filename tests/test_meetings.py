@@ -322,7 +322,7 @@ def chose(slot="1", ext=CODE_SID, book_first=True, **f):
         with pytest.raises(tools.ToolDenied, match="need_verified_email"):
             tools.calendar_book(lid, slot)
     tools.email_request_code(lid, "ceo@pumps.example")
-    return lid, integrations.get("mailer").calls[-1][1]["subject"].split(": ")[1]
+    return lid, integrations.get("mailer").calls[-1][1]["body"].split("\n")[0].split(": ")[1]
 
 
 def test_code_books_the_chosen_time_without_the_model(_cal):
