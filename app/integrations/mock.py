@@ -94,6 +94,17 @@ class MockCalendar(_Recorder):
         self.bookings[uid] = {"start": start, "email": email, "name": name}
         return {"uid": uid, "start": start, "meeting_url": f"https://cal.example/video/{uid}"}
 
+    def status(self, uid: str) -> dict:
+        self._rec("status", uid=uid)
+        if self.fail_next:
+            self.fail_next -= 1
+            raise ConnectionError("mock calendar is down")
+        b = self.bookings.get(uid)      # после перезапуска или в другом процессе брони нет: «не знаем», а не «отменена»
+        if not b:
+            return {"status": "unknown"}
+        return {"status": b.get("status", "accepted"), "start": b["start"], "moved_to": b.get("moved_to"),
+                "meeting_url": f"https://cal.example/video/{uid}"}
+
 
 class MockMailer(_Recorder):
     def __init__(self) -> None:

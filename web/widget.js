@@ -24,7 +24,7 @@
       legal: "Отвечает ИИ. Цены только из прайса сайта. Менеджер подключится по запросу.",
       typing: "Ассистент печатает", error: "Не удалось отправить. Проверьте соединение и попробуйте ещё раз.",
       today: "Сегодня", source: "Источник", dialog: "Чат с ассистентом Blue White",
-      pick: "Выберите время для созвона", booked: "Встреча назначена", video: "Ссылка на видеовстречу",
+      pick: "Выберите время для созвона", booked: "Встреча назначена", off: "Эта встреча отменена или перенесена", video: "Ссылка на видеовстречу",
       invite: "Приглашение отправлено на вашу почту", manager: "Менеджер"
     },
     lv: {
@@ -39,7 +39,7 @@
       legal: "Atbild MI. Cenas tikai no mājaslapas cenrāža. Menedžeris pievienosies pēc pieprasījuma.",
       typing: "Asistents raksta", error: "Neizdevās nosūtīt. Pārbaudiet savienojumu un mēģiniet vēlreiz.",
       today: "Šodien", source: "Avots", dialog: "Tērzēšana ar Blue White asistentu",
-      pick: "Izvēlieties zvana laiku", booked: "Tikšanās ir ieplānota", video: "Videotikšanās saite",
+      pick: "Izvēlieties zvana laiku", booked: "Tikšanās ir ieplānota", off: "Šis zvans ir atcelts vai pārcelts", video: "Videotikšanās saite",
       invite: "Ielūgums nosūtīts uz Jūsu e-pastu", manager: "Menedžeris"
     },
     en: {
@@ -54,7 +54,7 @@
       legal: "Answered by AI. Prices only from the website price list. A manager joins on request.",
       typing: "Assistant is typing", error: "Couldn't send. Check your connection and try again.",
       today: "Today", source: "Source", dialog: "Chat with the Blue White assistant",
-      pick: "Pick a time for the call", booked: "Meeting booked", video: "Video call link",
+      pick: "Pick a time for the call", booked: "Meeting booked", off: "This call was cancelled or moved", video: "Video call link",
       invite: "The invitation was sent to your email", manager: "Manager"
     }
   }[LANG];
@@ -115,6 +115,7 @@
     ".slots button:hover{background:var(--blue1)}.slots button:focus-visible{outline:2px solid var(--navy);outline-offset:2px}",
     ".slots button:disabled{opacity:.45;cursor:default;background:#fff}",
     ".meet{align-self:flex-start;max-width:86%;background:#E8F6EE;border:1px solid #B5E0C5;color:#14532D;border-radius:14px;padding:10px 13px;font-size:13px;line-height:1.45}",
+    ".meet.off{background:#F1F5F9;border-color:#CBD5E1;color:#475569}",
     ".meet b{display:block;font-size:13.5px;margin-bottom:2px}.meet a{color:#14532D;font-weight:600}",
     ".err{align-self:center;font-size:12px;color:#9B1C1C;background:#FDECEC;border-radius:10px;padding:6px 10px}",
     ".foot{border-top:1px solid var(--line);padding:10px 12px 8px;background:#fff}",
@@ -227,6 +228,7 @@
   }
   function meeting(m) {
     if (!m) return;
+    if (m.off) { note("meet off", "<b>" + T.off + "</b><s>" + esc(m.label) + "</s>"); return; }
     note("meet", "<b>✓ " + T.booked + "</b>" + esc(m.label) +
       (m.url ? '<br><a href="' + esc(m.url) + '" target="_blank" rel="noopener noreferrer">' + T.video + " ↗</a>" : "") +
       "<br>" + T.invite);
@@ -241,17 +243,35 @@
       .then(function (r) { if (!r.ok) throw new Error(r.status); return r.json(); });
   }
 
+  var dayShown = "";
+  function day(at) {  // разделитель, когда меняется дата: вчерашняя переписка не под словом «Сегодня»
+    var d = at || new Date(), key = d.toDateString();
+    if (key === dayShown) return;
+    dayShown = key;
+    note("day", (key === new Date().toDateString() ? T.today + ", " : "") +
+      d.toLocaleDateString({ en: "en-GB", lv: "lv-LV", ru: "ru-RU" }[LANG], { day: "numeric", month: "long" }));
+  }
+  function show(m) {
+    seen[m.id] = 1; day(new Date(m.at)); add(m.direction, m.text, new Date(m.at), m.channel, m.by);
+    if (m.direction === "out") { slots(m.slots); meeting(m.meeting); }
+  }
+  var cards = "";  // какие встречи сейчас отменены: изменилось -> перерисовать
+  function offs(msgs) { return msgs.filter(function (m) { return m.meeting && m.meeting.off; }).map(function (m) { return m.id; }).join(); }
+  function draw(msgs) {
+    msgs.forEach(show);
+    cards = offs(msgs);
+    if (msgs[msgs.length - 1].direction === "in") slots(null);  // на старые кнопки уже ответили
+  }
+
   function load() {
     if (loaded) return;
     loaded = true;
-    note("day", T.today + ", " + new Date().toLocaleDateString({ en: "en-GB", lv: "lv-LV", ru: "ru-RU" }[LANG], { day: "numeric", month: "long" }));
     history().then(function (d) {
       var msgs = (d && d.messages) || [];
-      if (!msgs.length) { add("out", T.greeting); return; }
-      msgs.forEach(function (m) { seen[m.id] = 1; add(m.direction, m.text, new Date(m.at), m.channel, m.by); if (m.direction === "out") { slots(m.slots); meeting(m.meeting); } });
-      if (msgs[msgs.length - 1].direction === "in") slots(null);  // на старые кнопки уже ответили
+      if (!msgs.length) { day(); add("out", T.greeting); return; }
+      draw(msgs);
       if (msgs.some(function (m) { return m.direction === "in"; })) tg.hidden = false;
-    }).catch(function () { add("out", T.greeting); });
+    }).catch(function () { day(); add("out", T.greeting); });
   }
 
   // ---------- ответ менеджера и всё, что пришло без нашего вопроса
@@ -259,13 +279,14 @@
     if (busy || panel.hidden || document.hidden) return;
     history().then(function (d) {
       if (busy) return;  // ответ на наш вопрос уже в пути: заберём в следующий раз
-      ((d && d.messages) || []).forEach(function (m) {
-        if (seen[m.id]) return;
-        seen[m.id] = 1;
-        if (m.greeting || (m.direction === "in" && m.channel === "web")) return;  // уже на экране
-        add(m.direction, m.text, new Date(m.at), m.channel, m.by);
-        if (m.direction === "out") { slots(m.slots); meeting(m.meeting); }
-      });
+      var msgs = (d && d.messages) || [], lastSeen = -1;
+      msgs.forEach(function (m, i) { if (seen[m.id]) lastSeen = i; });
+      var fresh = msgs.filter(function (m) { return !seen[m.id] && !m.greeting; });
+      // Разговоры склеились (новое встало в середину) или встречу отменили: рисуем ленту заново, по порядку.
+      // Своё сообщение, номер которого не вернулся, тоже сюда: так оно не появится дважды.
+      var again = fresh.some(function (m) { return msgs.indexOf(m) < lastSeen || (m.direction === "in" && m.channel === "web"); });
+      if (msgs.length && (again || offs(msgs) !== cards)) { body.textContent = ""; dayShown = ""; draw(msgs); return; }
+      fresh.forEach(show);
     }).catch(function () {});
   }
   // Вебсокет только говорит «есть новое», сообщения берём обычным запросом. Нет связи: опрос, как раньше.
@@ -303,7 +324,7 @@
     var text = ta.value.trim();
     if (!text || busy) return;
     busy = true; btn.disabled = true;
-    add("in", text);
+    day(); add("in", text);
     body.querySelectorAll(".slots button").forEach(function (b) { b.disabled = true; });
     ta.value = ""; grow();
     var typing = note("typing", '<span class="sr">' + T.typing + "</span><i></i><i></i><i></i>");
@@ -320,7 +341,7 @@
       add("out", d.reply); slots(d.slots); meeting(d.meeting);
     }).catch(function () {
       typing.remove(); note("err", T.error); ta.value = text; grow();
-    }).finally(function () { busy = false; btn.disabled = false; ta.focus(); hello(); });  // после первого сообщения у разговора появился лид
+    }).finally(function () { busy = false; btn.disabled = false; ta.focus(); hello(); poll(); });  // после первого сообщения у разговора появился лид
   });
 
   if (location.hash === "#chat") open();

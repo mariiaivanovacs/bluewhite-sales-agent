@@ -125,7 +125,7 @@ def test_booking_happy_path_then_case10_11(_cal):
     assert out["invitation_sent_to"] == "ce***@pumps.example"
     b = _cal.calls[-1][1]
     assert b["email"] == "ceo@pumps.example" and b["lang"] == "ru" and b["start"].endswith("Z")
-    assert "BW lead #" in b["notes"]
+    assert b["notes"] == "О компании: Pumps"             # 24: клиент видит этот текст
     f = facts(lid)
     assert f["stage"] == "booked" and f["meeting_uid"].startswith("mock-booking-") and f["offered_slots"] == "[]"
     assert any("Встреча назначена" in c[1]["text"] for c in integrations.get("messenger").calls)
@@ -405,3 +405,137 @@ def test_other_languages_and_telegram_list(_cal, lang, word):
         s = json.loads(facts(lid)["offered_slots"])[-1]
         identity.set_fact(db, lid, "wanted_slot", json.dumps(s | {"at": datetime.now(UTC).isoformat()}))
     assert word in meetings.after_email(lid, lang)["text"]
+
+
+# ---------------------------------------------------------------- 20-24: отмена, перенос, склейка
+
+def met(ext="sess-meet-cancel-00001", **f):
+    lid = lead(ext=ext, email="ceo@pumps.example", **f)
+    meetings.offer(lid)
+    meetings.book(lid, "1")
+    return lid, facts(lid)["meeting_uid"], datetime.now(UTC) + timedelta(minutes=6)
+
+
+def told():
+    return " ".join(c[1]["text"] for c in integrations.get("messenger").calls)
+
+
+def test_case20_cancelled_meeting_is_gone_everywhere(_cal):
+    lid, uid, later = met(**QUAL)
+    at_ = facts(lid)["meeting_at"]
+    _cal.bookings[uid]["status"] = "cancelled"
+    assert meetings.refresh_all(later) == 1
+    f = facts(lid)
+    assert not f["meeting_at"] and f["meeting_cancelled"] == at_ and f["stage"] != "booked"
+    assert "Встреча отменена" in told()
+    p = integrations.get("crm").calls[-1][1]["payload"]
+    assert p["deal"]["dealstage"] != "appointmentscheduled" and "cancelled" in p["note"]
+    assert meetings.refresh_all(later + timedelta(minutes=6)) == 0            # второй раз не сообщаем
+    assert meetings.offer(lid)["slots"]                                       # можно выбрать новое время
+    meetings.book(lid, json.loads(facts(lid)["offered_slots"])[0]["id"])
+    assert facts(lid)["meeting_at"] and not facts(lid)["meeting_cancelled"]
+
+
+def test_case20_agent_knows_before_it_answers(_cal):
+    lid, uid, _ = met(ext="sess-meet-cancel-00002")
+    _cal.bookings[uid]["status"] = "cancelled"
+    with session() as db:
+        identity.set_fact(db, lid, "meeting_checked", (datetime.now(UTC) - timedelta(minutes=2)).isoformat())
+    _r, fake = run("встреча в силе?", [triage("ru"), message("Нет, звонок отменён. Подобрать новое время?")],
+                   ext="sess-meet-cancel-00002")
+    asked = json.dumps(fake.calls, ensure_ascii=False, default=str)
+    assert "NO call booked now" in asked and "meeting_booked:" not in asked
+
+
+def test_case20_no_reminder_after_cancel(_cal):
+    from app.models import Lead
+    from jobs import followups
+    lid, uid, later = met(**QUAL)
+    _cal.bookings[uid]["status"] = "cancelled"
+    meetings.refresh_all(later)
+    with session() as db:
+        for m in identity.thread(db, lid):
+            db.delete(m)
+        identity.add_message(db, lid, "email", "in", "Спасибо", created_at=datetime.now(UTC) - timedelta(hours=25))
+        identity.add_message(db, lid, "email", "out", "Ответ", meta={"route": "agent"},
+                             created_at=datetime.now(UTC) - timedelta(hours=25) + timedelta(seconds=5))
+        c = followups.check(db, db.get(Lead, lid), datetime(2026, 12, 23, 10, 0, tzinfo=UTC))
+    assert c.why
+
+
+def test_case21_moved_meeting_follows_the_chain(_cal):
+    lid, uid, later = met()
+    new = (datetime.fromisoformat(facts(lid)["meeting_at"]) + timedelta(days=1)).astimezone(UTC).isoformat()
+    _cal.bookings[uid] |= {"status": "cancelled", "moved_to": "mid-uid"}
+    _cal.bookings["mid-uid"] = {"start": new, "status": "cancelled", "moved_to": "new-uid"}
+    _cal.bookings["new-uid"] = {"start": new.replace("+00:00", "Z")}
+    assert meetings.refresh_all(later) == 1
+    f = facts(lid)
+    assert f["meeting_uid"] == "new-uid" and datetime.fromisoformat(f["meeting_at"]) == datetime.fromisoformat(new)
+    assert "new-uid" in f["meeting_url"] and "перенесена" in told() and not f["meeting_cancelled"]
+
+
+@pytest.mark.parametrize("how", ["down", "unknown", "same"])
+def test_case22_doubt_never_cancels(_cal, how):
+    lid, _uid, later = met()
+    at_ = facts(lid)["meeting_at"]
+    if how == "down":
+        _cal.fail_next = 1
+    if how == "unknown":
+        _cal.bookings.clear()
+    integrations.get("messenger").calls.clear()
+    assert meetings.refresh_all(later) == 0 and facts(lid)["meeting_at"] == at_ and not told()
+
+
+def test_checks_are_not_too_frequent(_cal):
+    lid, _uid, later = met()
+    n = len(_cal.calls)
+    assert meetings.refresh(lid) is None and len(_cal.calls) == n            # только что забронировали
+    meetings.refresh_all(later)
+    meetings.refresh_all(later + timedelta(minutes=1))
+    assert len(_cal.calls) == n + 1
+
+
+def test_history_card_goes_off_after_cancel_and_own_message_id_is_returned(_cal):
+    from fastapi.testclient import TestClient
+
+    from app.agent import Reply, _save_reply
+    from app.main import app
+    ext = "sess-meet-card-000001"
+    lid, uid, later = met(ext=ext)
+    _save_reply(lid, "web", Reply("Готово", lid, meeting={"label": "x", "url": facts(lid)["meeting_url"]}))
+    c = TestClient(app)
+
+    def card():
+        return c.post("/api/history", json={"session_id": ext}).json()["messages"][-1]["meeting"]
+    assert card()["off"] is False
+    _cal.bookings[uid]["status"] = "cancelled"
+    meetings.refresh_all(later)
+    assert card()["off"] is True
+    r, _ = run("ок", [triage("ru"), message("Хорошо. Какой рынок вам интересен?")], ext=ext)
+    msgs = c.post("/api/history", json={"session_id": ext}).json()["messages"]
+    assert {m["id"] for m in msgs[-2:]} == set(r.message_ids)
+
+
+def test_case24_invitation_text_has_nothing_internal():
+    f = {"company": "Metal", "niche": "конструкции", "market": "Германия"}
+    assert meetings.invitation_notes(f, "ru") == "О компании: Metal, конструкции. Интересующий рынок: Германия"
+    assert meetings.invitation_notes(f, "lv").startswith("About the company: Metal")
+    assert meetings.invitation_notes({}, "ru") == ""
+
+
+def test_n8n_status_request_is_signed_and_short(monkeypatch):
+    import base64
+
+    import httpx
+
+    from app.integrations import n8n_calendar
+    from app.settings import Settings
+    seen = {}
+
+    def post(url, json, headers, timeout):
+        seen.update(body=base64.b64decode(json["payload_b64"]).decode(), timeout=timeout)
+        return httpx.Response(200, json={"status": "cancelled"})
+    monkeypatch.setattr(n8n_calendar.httpx, "post", post)
+    out = n8n_calendar.N8nCalendar(Settings(n8n_webhook_secret="test")).status("abcDEF123456")
+    assert out["status"] == "cancelled" and "abcDEF123456" in seen["body"] and seen["timeout"] < 10

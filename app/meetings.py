@@ -203,6 +203,90 @@ def offer(lead_id: int, day: str | None = None, lang: str | None = None, now: da
                 if assumed else "") if x)}
 
 
+def invitation_notes(facts: dict, lang: str) -> str:
+    """Текст внутри приглашения. Его видит и клиент, поэтому без номеров лидов и служебных слов."""
+    who = ", ".join(x for x in (facts.get("company"), facts.get("niche")) if x)
+    a, b = ("О компании", "Интересующий рынок") if lang == "ru" else ("About the company", "Target market")
+    return ". ".join(x for x in (f"{a}: {who}" if who else "", f"{b}: {facts['market']}" if facts.get("market") else "") if x)[:500]
+
+
+CHECK_EVERY = timedelta(minutes=5)   # фоновая сверка с Cal.com
+CHECK_IN_CHAT = timedelta(minutes=1)  # человек пишет сейчас: сверяем чаще
+
+
+def refresh(lead_id: int, now: datetime | None = None, every: timedelta = CHECK_IN_CHAT) -> str | None:
+    """Сверить будущую встречу с Cal.com: клиент отменяет и переносит её по ссылке из письма, без нас.
+    Возвращает cancelled | moved | None. Не дозвонились или бронь неизвестна: ничего не меняем."""
+    now = now or datetime.now(UTC)
+    with session() as db:
+        lid = identity._active(db, lead_id).id
+        facts = _facts(db, lid)
+        uid, at = facts.get("meeting_uid"), booked(facts, now)
+        if not uid or at is None:
+            return None
+        seen = facts.get("meeting_checked")
+        if seen and now - datetime.fromisoformat(seen) < every:
+            return None
+        identity.set_fact(db, lid, "meeting_checked", now.isoformat(), source="meetings")
+    cal, new_uid = integrations.get("calendar", lid), uid
+    try:
+        b = cal.status(uid)
+        for _ in range(5):                # перенос в Cal.com = новая бронь, старая отменена со ссылкой на неё
+            if not b.get("moved_to"):
+                break
+            new_uid = b["moved_to"]
+            b = cal.status(new_uid)
+    except Exception as e:  # noqa: BLE001 — сеть, n8n, Cal.com: сверим в следующий раз
+        log.warning("could not check the meeting of lead %s: %s", lid, e)
+        return None
+    if b.get("status") in ("cancelled", "rejected"):
+        what = "cancelled"
+    elif b.get("status") in ("accepted", "pending") and b.get("start"):
+        start = datetime.fromisoformat(b["start"])
+        if start == at and new_uid == uid:
+            return None
+        what = "moved"
+    else:
+        return None
+    with session() as db:
+        db.execute(text("SELECT pg_advisory_xact_lock(:k)"), {"k": 7_400_000_000 + lid})
+        facts = _facts(db, lid)
+        if facts.get("meeting_uid") != uid:   # пока ходили в Cal.com, встречу уже сменили
+            return None
+        if what == "cancelled":
+            for k, v in (("meeting_at", ""), ("meeting_uid", ""), ("meeting_url", ""), ("meeting_cancelled", at.isoformat())):
+                identity.set_fact(db, lid, k, v, source="meetings")
+            from app import stages
+            identity.set_fact(db, lid, "stage", stages.base_stage(_facts(db, lid))[0], source="meetings")
+        else:
+            tz, _ = lead_tz(facts)
+            for k, v in (("meeting_at", start.astimezone(ZoneInfo(tz)).isoformat()), ("meeting_uid", new_uid),
+                         ("meeting_url", b.get("meeting_url") or "")):
+                identity.set_fact(db, lid, k, v, source="meetings")
+        lead = db.get(Lead, lid)
+        name = lead.name or facts.get("company") or ""
+    tz_ = get_settings().meeting_tz
+    was = label(at, tz_, "ru")
+    integrations.notify_manager(
+        f"Встреча отменена в Cal.com: лид #{lid} {name}, была {was}. Агент сам не напоминает, решите, писать ли клиенту."
+        if what == "cancelled" else f"Встреча перенесена: лид #{lid} {name}, была {was}, теперь {label(start, tz_, 'ru')}.", lid)
+    from app import crm
+    try:
+        crm.after_turn(lid)
+    except Exception:
+        log.exception("crm hook failed for lead %s", lid)
+    return what
+
+
+def refresh_all(now: datetime) -> int:
+    """Фоновая задача: сверить все будущие встречи. Возвращает, сколько изменилось."""
+    with session() as db:
+        rows = db.query(LeadFact.lead_id, LeadFact.value).join(Lead, Lead.id == LeadFact.lead_id).filter(
+            LeadFact.key == "meeting_at", LeadFact.value != "", Lead.status == "active").all()
+    due = [lid for lid, at in rows if datetime.fromisoformat(at) > now]
+    return sum(bool(refresh(lid, now, every=CHECK_EVERY)) for lid in due)
+
+
 def book(lead_id: int, slot_id: str, lang: str | None = None, now: datetime | None = None) -> dict:
     """Забронировать слот из последнего предложенного списка на подтверждённую почту лида."""
     now = now or datetime.now(UTC)
@@ -237,8 +321,7 @@ def book(lead_id: int, slot_id: str, lang: str | None = None, now: datetime | No
         start = datetime.fromisoformat(slot["start"])
         if start < now + timedelta(minutes=30):
             raise MeetingDenied("that time has passed; call calendar_free_slots again")
-        notes = "; ".join(x for x in (f"BW lead #{lid}", facts.get("company"), facts.get("niche"),
-                                      f"market: {facts['market']}" if facts.get("market") else "") if x)[:500]
+        notes = invitation_notes(facts, lang)
         with span("integration", "calendar_book", lead_id=lid, start=slot["start"]) as s:
             try:
                 out = integrations.get("calendar", lid).book(start.astimezone(UTC).isoformat().replace("+00:00", "Z"),
@@ -253,7 +336,7 @@ def book(lead_id: int, slot_id: str, lang: str | None = None, now: datetime | No
         if not taken:
             for k, v in (("meeting_at", start.isoformat()), ("meeting_uid", out.get("uid") or ""),
                          ("meeting_url", out.get("meeting_url") or ""), ("offered_slots", "[]"),
-                         ("wanted_slot", ""),
+                         ("wanted_slot", ""), ("meeting_cancelled", ""), ("meeting_checked", now.isoformat()),
                          ("stage", "booked")):
                 identity.set_fact(db, lid, k, v, source="meetings")
     if taken:
@@ -315,6 +398,9 @@ def after_email(lead_id: int, lang: str, channel: str = "web", held: bool = Fals
             text += "\n" + "\n".join(f"- {s['label']}" for s in slots)
         return {"text": text, "slots": list(slots), "meeting": meeting}
 
+    if booked(facts, now) is not None and refresh(lead_id, now):
+        with session() as db:
+            facts = _facts(db, lid)
     if (at := booked(facts, now)) is not None:
         when = label(at, lead_tz(facts)[0], lang)
         return answer("already", when=when, meeting={"label": when, "url": facts.get("meeting_url") or None})

@@ -11,6 +11,7 @@ from app import admin, agent, control, identity, inside, live, tools
 from app.auth import client_ip
 from app.db import session
 from app.llm import spent_today
+from app.models import LeadFact
 from app.ratelimit import hit
 from app.settings import ROOT, get_settings
 
@@ -86,11 +87,17 @@ def history(body: HistoryIn):
         lead = identity.find_lead(db, "web", _sid(body.session_id))
         if not lead:
             return {"messages": []}
+        url = next((f.value for f in db.query(LeadFact).filter(LeadFact.lead_id == lead.id, LeadFact.key == "meeting_url")), "")
+        at = next((f.value for f in db.query(LeadFact).filter(LeadFact.lead_id == lead.id, LeadFact.key == "meeting_at")), "")
+
+        def card(m):  # встречу отменили или перенесли: старая карточка не должна обещать её дальше
+            c = (m.meta or {}).get("meeting")
+            return c and c | {"off": not at or bool(c.get("url")) and c["url"] != url}
         return {"messages": [{"id": m.id, "by": "manager" if (m.meta or {}).get("route") == "manager" else "agent",
                               "greeting": (m.meta or {}).get("route") == "template:greeting",
                               "direction": m.direction, "channel": m.channel, "text": m.text,
                               "at": m.created_at.isoformat(), "slots": (m.meta or {}).get("slots") or [],
-                              "meeting": (m.meta or {}).get("meeting")}
+                              "meeting": card(m)}
                              for m in identity.thread(db, lead.id, last=50)
                              if (m.meta or {}).get("route") != "proposal"]}  # письмо целиком в почте, в чате выжимка
 

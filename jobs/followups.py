@@ -101,6 +101,8 @@ def check(db, lead: Lead, now: datetime) -> Check:
         return Check(why="handed to a manager")
     if facts.get("meeting_at"):
         return Check(why="a call is booked")
+    if facts.get("meeting_cancelled"):
+        return Check(why="a call was cancelled: the manager decides")
     if why := NO_SIGNALS.get(facts.get("last_signal") or ""):
         return Check(why=why)
     if stages.base_stage(facts)[0] == "contact":

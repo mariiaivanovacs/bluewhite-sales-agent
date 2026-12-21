@@ -105,6 +105,8 @@ def build(lead_id: int, known: tuple[str | None, dict, dict] | None = None) -> t
         parts = [f"Agent stage: {stage}. Score {score}/100."]
         if facts.get("meeting_at"):
             parts.append(f"Meeting booked via Cal.com: {facts['meeting_at']}.")
+        elif facts.get("meeting_cancelled"):
+            parts.append(f"Meeting was cancelled in Cal.com: {facts['meeting_cancelled']}.")
         if facts.get("handoff"):
             parts.append("Handed to manager: " + str(facts["handoff"]).split(":", 1)[-1].strip())
         payload["note"] = " ".join(parts)[:4000]

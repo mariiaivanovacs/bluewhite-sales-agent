@@ -144,7 +144,7 @@ def test_held_lead_is_told_once_and_manager_is_notified():
     first = say("А сколько стоит?", script=[])
     assert "менеджер агентства" in first.text
     second = TestClient(app).post("/api/chat", json={"session_id": SID, "text": "Ау?"}).json()
-    assert second["reply"] == "" and second["ids"] == []
+    assert second["reply"] == "" and len(second["ids"]) == 1      # только номер своего сообщения
     assert "А сколько стоит?" in manager_notes()[0] and "Ау?" in manager_notes()[1]
     texts = [m["text"] for m in c.get(f"/api/admin/leads/{lid}").json()["thread"]]
     assert texts[-1] == "Ау?" and "" not in texts

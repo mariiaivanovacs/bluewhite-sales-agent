@@ -136,6 +136,11 @@ def _context_note(channel: str, lang: str, facts: dict, plan: stages.Plan | None
         if want := json.loads(facts.get("wanted_slot") or "{}"):
             stage += (f"\ncall_waits_for_email: they chose slot {want['id']}; it is NOT booked yet. Once they confirm "
                       "their email with the code it is booked automatically. Never say it is booked.")
+    if facts.get("meeting_cancelled") and meetings.booked(facts) is None:
+        tz, _ = meetings.lead_tz(facts)
+        was = meetings.label(datetime.fromisoformat(facts["meeting_cancelled"]), tz, lang)
+        stage += (f"\nmeeting_cancelled: the call at {was} was cancelled in the calendar. There is NO call booked now. If they "
+                  "ask about it, say so plainly and offer to pick a new time; do not ask why it was cancelled.")
     from app import proposals
     if lead_id and (ps := proposals.status_for_agent(lead_id)):
         stage += f"\nproposal_status: {ps}"
@@ -256,7 +261,7 @@ class McpTools:
         answering_offer = self.turn - stages._int(f.get("call_offered_turn")) <= stages.OFFER_PAUSE
         if p.stage == "nurture" and not answering_offer:
             return "cold lead: no call now"
-        if answering_offer or f.get("offered_slots", "[]") != "[]":
+        if answering_offer or f.get("offered_slots", "[]") != "[]" or f.get("meeting_cancelled"):
             return None
         return p.why or "a call is not the right next step now"
 
@@ -319,13 +324,14 @@ def _handle(channel: str, external_id: str, text: str, ip: str | None, llm: LLM 
             if first and channel == "web":  # приветствие виджета становится частью ленты
                 identity.add_message(db, lead_id, channel, "out", guards.template("greeting", lang),
                                      meta={"route": "template:greeting"}, created_at=now - timedelta(seconds=1))
-            identity.add_message(db, lead_id, channel, "in", text, meta={"ip_hint": bool(ip), "problem": problem,
-                                                                        "redacted": sensitive,
-                                                                        "request_id": request_id.get()})
+            own = identity.add_message(db, lead_id, channel, "in", text, meta={
+                "ip_hint": bool(ip), "problem": problem, "redacted": sensitive, "request_id": request_id.get()}).id
         if sensitive:
             with span("guard", "sensitive_input", lead_id=lead_id, channel=channel, kinds=sensitive) as g:
                 g.status = "blocked"
 
+        from app import meetings
+        meetings.refresh(lead_id)         # встречу могли отменить или перенести по ссылке из письма
         r = _code_turn(lead_id, text, lang, channel) or _on_hold(lead_id, text, lang)
         if r is None:
             r = _decide(lead_id, channel, text, lang, llm or LLM())
@@ -338,6 +344,7 @@ def _handle(channel: str, external_id: str, text: str, ip: str | None, llm: LLM 
         if problem == "too_long":
             r.text = (guards.template("too_long", r.lang) + "\n\n" + r.text).strip()
             r.filters.append("too_long")
+        r.message_ids.append(own)
         _save_reply(lead_id, channel, r)
         s.data.update(route=r.route, filters=r.filters, lang=r.lang, handoff=r.handoff, score=r.score,
                       sources=r.sources, stage=r.stage)

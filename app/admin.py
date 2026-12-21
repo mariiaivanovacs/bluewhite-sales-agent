@@ -491,7 +491,7 @@ def calendar_week(start: str | None = None):
     friday = monday + _td(days=4)
     items = []
     with session() as db:
-        rows = db.execute(select(LeadFact.lead_id, LeadFact.value).where(LeadFact.key == "meeting_at")).all()
+        rows = db.execute(select(LeadFact.lead_id, LeadFact.value).where(LeadFact.key == "meeting_at", LeadFact.value != "")).all()
         for lid, at_s in rows:
             lead = db.get(Lead, lid)
             if lead is None or lead.status != "active":

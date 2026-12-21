@@ -17,10 +17,10 @@ class N8nCalendar:
         self.secret = st.n8n_webhook_secret
         self.event = {"username": st.cal_username, "eventTypeSlug": st.cal_event_slug}
 
-    def _post(self, payload: dict) -> dict:
+    def _post(self, payload: dict, timeout: float = 25) -> dict:
         body, headers = envelope(self.secret, payload)
         try:
-            r = httpx.post(self.url, json=body, headers=headers, timeout=25)
+            r = httpx.post(self.url, json=body, headers=headers, timeout=timeout)
         except httpx.HTTPError as e:
             raise CRMError(f"n8n is not reachable ({type(e).__name__})") from e
         if r.status_code == 401:
@@ -36,6 +36,10 @@ class N8nCalendar:
     def free_slots(self, start: str, end: str, tz: str) -> list[str]:
         out = self._post({"action": "slots", **self.event, "start": start, "end": end, "timeZone": tz})
         return [s for s in out.get("slots", []) if isinstance(s, str)]
+
+    def status(self, uid: str) -> dict:
+        """{status, start, meeting_url, moved_to}: что сейчас с бронью в Cal.com. Ключ не нужен."""
+        return self._post({"action": "status", "uid": uid}, timeout=8)
 
     def book(self, start: str, name: str, email: str, tz: str, lang: str, notes: str) -> dict:
         out = self._post({"action": "book", **self.event, "start": start,
