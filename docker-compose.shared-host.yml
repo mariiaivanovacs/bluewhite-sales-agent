@@ -11,6 +11,7 @@ x-stand: &stand
     DATABASE_URL: postgresql+psycopg://bw:${DB_PASSWORD:?run deploy/stand.sh init}@db:5432/bw
     N8N_WEBHOOK_SECRET: ${N8N_WEBHOOK_SECRET:?run deploy/stand.sh init}
     PUBLIC_BASE_URL: ${PUBLIC_BASE_URL:?set it in stand.conf}
+    MAIL_ADDRESS: ${MAIL_ADDRESS:-}
     TELEGRAM_BOT_USERNAME: ${TELEGRAM_BOT_USERNAME:-}
     LLM_DAILY_SPEND_LIMIT_USD: ${LLM_DAILY_SPEND_LIMIT_USD:-2}
 services:

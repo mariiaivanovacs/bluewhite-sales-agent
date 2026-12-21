@@ -1,12 +1,13 @@
-"""Почта через SMTP/IMAP: Gmail (отдельный демо-ящик, пароль приложения) или локальный тестовый сервер.
-Никаких личных ящиков."""
+"""Почта через SMTP/IMAP: Gmail с паролем приложения или локальный тестовый сервер.
+В Gmail бот ищет, скачивает и помечает прочитанными только письма на адрес с меткой (mail_alias).
+Остальные письма ящика он не открывает, поэтому ящик может быть и личным."""
 
 import email
 import imaplib
 import smtplib
 import uuid
 from email.message import EmailMessage as Mime
-from email.utils import formataddr, make_msgid
+from email.utils import formataddr, getaddresses, make_msgid
 
 from app.letters import LOGO, LOGO_CID
 
@@ -18,6 +19,7 @@ class GmailMailer:
             raise RuntimeError("MAIL_ADDRESS / MAIL_APP_PASSWORD are not set")
         self.smtp, self.imap = (st.mail_smtp_host, st.mail_smtp_port), (st.mail_imap_host, st.mail_imap_port)
         self.tls = st.mail_tls
+        self.alias = st.mail_alias.lower()
 
     def _box(self) -> imaplib.IMAP4:
         return (imaplib.IMAP4_SSL if self.tls else imaplib.IMAP4)(*self.imap, timeout=20)
@@ -27,6 +29,8 @@ class GmailMailer:
         m = Mime()
         m["From"] = formataddr((self.name, self.address))
         m["To"] = to
+        if self.alias:   # ответ клиента придёт на адрес с меткой
+            m["Reply-To"] = formataddr((self.name, self.alias))
         m["Subject"] = subject
         m["Message-ID"] = make_msgid(idstring=uuid.uuid4().hex[:12], domain=self.address.split("@")[1])
         if reply_to_ids:
@@ -57,16 +61,23 @@ class GmailMailer:
         with self._box() as box:
             box.login(self.address, self.password)
             box.select("INBOX")
-            _, data = box.uid("SEARCH", None, "UNSEEN")
+            only = ("TO", f'"{self.alias}"') if self.alias else ()
+            _, data = box.uid("SEARCH", None, "UNSEEN", *only)
             for uid in data[0].split()[:limit]:
                 _, msg = box.uid("FETCH", uid, "(BODY.PEEK[])")
                 raw = next((part[1] for part in msg if isinstance(part, tuple)), None)
                 if raw is None:
                     continue  # письмо удалили между поиском и чтением
                 m = email.message_from_bytes(raw)
+                if self.alias and not self._to_alias(m):
+                    continue
                 m.bw_uid = uid
                 out.append(m)
         return out
+
+    def _to_alias(self, m: email.message.Message) -> bool:
+        """Поиск на сервере приблизительный, поэтому получателя сверяем ещё раз."""
+        return self.alias in {a.lower() for _, a in getaddresses(m.get_all("To", []))}
 
     def mark_seen(self, messages: list[email.message.Message]) -> None:
         uids = [m.bw_uid for m in messages if getattr(m, "bw_uid", None)]

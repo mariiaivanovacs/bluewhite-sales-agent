@@ -497,7 +497,7 @@ def mailbox():
         rows = db.scalars(select(EmailMessage).order_by(desc(EmailMessage.created_at)).limit(200)).all()
         names = {lead.id: lead.name for lead in db.scalars(select(Lead).where(
             Lead.id.in_({r.lead_id for r in rows if r.lead_id})))}
-        return {"address": get_settings().mail_address or "demo-mailbox@bluewhite.demo",
+        return {"address": get_settings().mail_alias or get_settings().mail_address or "demo-mailbox@bluewhite.demo",
                 "mode": get_settings().mail_mode,
                 "mails": [{"message_id": r.message_id, "direction": r.direction, "address": r.address,
                            "subject": r.subject, "body": r.body, "at": r.created_at.isoformat(),

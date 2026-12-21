@@ -96,8 +96,8 @@ def _authenticated(m: MimeMessage, addr: str) -> bool:
 
 
 def _is_robot(m: MimeMessage, addr: str) -> str | None:
-    own = get_settings().mail_address.lower()
-    if own and addr == own:
+    st = get_settings()
+    if addr and addr in (st.mail_address.lower(), st.mail_alias.lower()):
         return "own_address"
     if ROBOT_SENDERS.match(addr.split("@")[0]):
         return "robot_sender"
@@ -295,7 +295,7 @@ def _failed(m: MimeMessage, e: Exception) -> bool:
 
 def run() -> None:
     st = get_settings()
-    log.info("polling %s every %s s", st.mail_address or "(mock inbox)", st.mail_poll_seconds)
+    log.info("polling %s every %s s", st.mail_alias or st.mail_address or "(mock inbox)", st.mail_poll_seconds)
     while True:
         try:
             done = poll_once()

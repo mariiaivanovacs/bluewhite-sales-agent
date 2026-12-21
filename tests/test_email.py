@@ -277,7 +277,7 @@ def test_gmail_marks_read_only_after_saving(monkeypatch):
     monkeypatch.setattr(gmail.imaplib, "IMAP4_SSL", Box)
     g = gmail.GmailMailer(SimpleNamespace(mail_address="a@b.c", mail_app_password="x", mail_display_name="n",
                                           mail_smtp_host="s", mail_smtp_port=587, mail_imap_host="i", mail_imap_port=993,
-                                          mail_tls=True))
+                                          mail_tls=True, mail_alias=""))
     got = g.fetch_unseen()
     assert len(got) == 1 and ch._subject(got[0]) == "Карта [номер карты удалён]"
     assert all(c[0] != "STORE" and "RFC822" not in str(c) for c in log)
@@ -328,3 +328,35 @@ def test_send_uses_tls_except_on_the_local_server(monkeypatch, mode, tls):
     gmail.GmailMailer(_settings(mail_mode=mode, mail_address="d@mail.example", mail_app_password="x")).send("a@b.c", "s", "b")
     assert ("tls" in log) is tls and log[-1] == "a@b.c"
     assert log[0] == (("smtp.gmail.com", 587) if tls else ("mailserver", 3025))
+
+
+def test_personal_mailbox_is_never_opened(monkeypatch):
+    """Gmail Марии: бот спрашивает у сервера только письма на адрес с меткой, чужое не берёт и не помечает."""
+    from app.integrations import gmail
+    alias = "maria+bluewhite@mail.example"
+    letters = {b"7": f"Name <{alias.upper()}>", b"8": "maria@mail.example", b"9": f"x{alias}"}
+    log = []
+
+    class Box:
+        def __init__(self, *a, **k): ...
+        def __enter__(self): return self
+        def __exit__(self, *a): ...
+        def login(self, *a): ...
+        def select(self, *a): ...
+
+        def uid(self, cmd, *a):
+            log.append((cmd, *a))
+            if cmd == "SEARCH":
+                return "OK", [b"7 8 9"]
+            return "OK", [(b"1", f"From: bob@acme.example\r\nTo: {letters[a[0]]}\r\n\r\nHi".encode()), b")"]
+    monkeypatch.setattr(gmail.imaplib, "IMAP4_SSL", Box)
+    g = gmail.GmailMailer(_settings(mail_mode="gmail", mail_address="maria@mail.example", mail_app_password="x"))
+    assert [m.bw_uid for m in g.fetch_unseen()] == [b"7"]
+    assert log[0] == ("SEARCH", None, "UNSEEN", "TO", f'"{alias}"')
+    assert alias in g.build("a@b.c", "s", "b")["Reply-To"]
+
+
+def test_whole_inbox_cannot_be_chosen_by_mistake():
+    with pytest.raises(ValueError, match="MAIL_ALIAS"):
+        _settings(mail_mode="gmail", mail_address="m@mail.example", mail_alias="M@mail.example", mail_app_password="x")
+    assert _settings(mail_mode="local", mail_alias="m+x@mail.example").mail_alias == ""

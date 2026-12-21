@@ -38,7 +38,7 @@ class Settings(BaseSettings):
     admin_password: str = ""    # панель /console: все права и аварийная пауза
     manager_password: str = ""  # панель /console: лиды, предложения, база знаний; оба пустые = открыта только локально
 
-    # Почта (слайс 6): отдельный демо-ящик Gmail, пароль приложения только в .env
+    # Почта (слайс 6): Gmail, пароль приложения только в .env. Бот читает только письма на mail_alias
     # local = тестовый почтовый сервер в docker compose: настоящие SMTP и IMAP, но наружу письма не уходят
     mail_mode: Literal["mock", "gmail", "local"] = "mock"
     mail_smtp_host: str = "smtp.gmail.com"
@@ -48,6 +48,7 @@ class Settings(BaseSettings):
     mail_tls: bool = True
     mail_address: str = ""
     mail_app_password: str = ""
+    mail_alias: str = ""   # адрес с меткой: имя+bluewhite@домен; пусто = составим сами
     mail_display_name: str = "Blue White Agency · ассистент (демо)"
     mail_poll_seconds: int = 120
 
@@ -59,6 +60,13 @@ class Settings(BaseSettings):
                 if name not in self.model_fields_set:
                     setattr(self, name, value)
             self.mail_address, self.mail_app_password, self.mail_tls = DEMO_MAILBOX, "local-test", False
+        if self.mail_mode == "gmail" and self.mail_address:
+            name, _, domain = self.mail_address.partition("@")
+            self.mail_alias = self.mail_alias or f"{name}+bluewhite@{domain}"
+            if self.mail_alias.lower() == self.mail_address.lower():
+                raise ValueError("MAIL_ALIAS must differ from MAIL_ADDRESS: the bot must not read the whole inbox")
+        else:
+            self.mail_alias = ""
         if not self.mail_tls and not {self.mail_smtp_host, self.mail_imap_host} <= LOCAL_MAIL_HOSTS:
             raise ValueError("mail without TLS is allowed only for the local test server")
         return self
