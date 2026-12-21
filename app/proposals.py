@@ -75,36 +75,45 @@ def _int(v) -> int:
         return 0
 
 
+def _price_words(lang: str) -> tuple[str, str, str]:
+    return {"en": ("from", "/month", "one-off"), "lv": ("no", " mēnesī", "vienreiz")}.get(lang, ("от", "/мес", "разово"))
+
+
+def _total(lang: str, monthly: int, once: int) -> str:
+    from_, month, one_off = _price_words(lang)
+    return " + ".join(x for x in (f"{from_} {_eur(monthly)}{month}" if monthly else "", f"{_eur(once)} {one_off}" if once else "") if x)
+
+
 def render(lang: str, name: str | None, facts: dict, services: list[str], goal: str | None) -> tuple[str, str, int, int]:
-    en = lang == "en"
+    def t(ru: str, en: str, lv: str) -> str:
+        return {"en": en, "lv": lv}.get(lang, ru)
+
     chosen = [(sid, catalog()[sid]) for sid in services]
     monthly = sum(int(c["price_eur"]) for _, c in chosen if c["unit"] == "month")
     once = sum(int(c["price_eur"]) for _, c in chosen if c["unit"] == "once")
     weeks = max(int(c.get("setup_weeks", 2)) for _, c in chosen)
     who = facts.get("company") or name
-    subj = (f"Proposal for {who}" if en else f"Предложение для {who}") if who else ("Proposal" if en else "Предложение")
-    hello = (f"Hello {name}," if en else f"Здравствуйте, {name}!") if name else ("Hello," if en else "Здравствуйте!")
-    lines = [hello, ""]
-    lines.append("Thank you for the conversation. Here is what we suggest." if en
-                 else "Спасибо за разговор. Ниже то, что мы предлагаем.")
+    subj = t("Предложение", "Proposal", "Piedāvājums") + (t(" для ", " for ", ": ") + who if who else "")
+    hello = t("Здравствуйте", "Hello", "Labdien") + (f", {name}" if name and lang != "en" else f" {name}" if name else "")
+    lines = [hello + t("!", ",", "!"), "",
+             t("Спасибо за разговор. Ниже то, что мы предлагаем.", "Thank you for the conversation. Here is what we suggest.",
+               "Paldies par sarunu. Zemāk ir mūsu piedāvājums.")]
     if goal:
-        lines += ["", ("Goal: " if en else "Цель: ") + goal.strip()[:400].rstrip(".") + "."]
+        lines += ["", t("Цель: ", "Goal: ", "Mērķis: ") + goal.strip()[:400].rstrip(".") + "."]
+    from_, month, one_off = _price_words(lang)
     for _, c in chosen:
-        unit = ("/month" if en else "/мес") if c["unit"] == "month" else (" one-off" if en else " разово")
-        lines += ["", f"{c['name'][lang]} — {'from' if en else 'от'} {_eur(int(c['price_eur']))}{unit}"]
-        lines += [f"{i}. {s}" for i, s in enumerate(c["stages"][lang], 1)]
+        lines += ["", f"{c['name'][lang]} — {from_} {_eur(int(c['price_eur']))}{month if c['unit'] == 'month' else ' ' + one_off}"]
+        lines += [f"{i}. {x}" for i, x in enumerate(c["stages"][lang], 1)]
     lines.append("")
-    total = []
-    if monthly:
-        total.append(f"{'from' if en else 'от'} {_eur(monthly)}{'/month' if en else '/мес'}")
-    if once:
-        total.append(f"{_eur(once)} {'one-off' if en else 'разово'}")
-    lines.append(("Budget: " if en else "Бюджет: ") + " + ".join(total) + ".")
-    lines.append(f"Launch: about {weeks} weeks from the start." if en else f"Запуск: около {weeks} нед. с начала работ.")
+    lines.append(t("Бюджет: ", "Budget: ", "Budžets: ") + _total(lang, monthly, once) + ".")
+    lines.append(t(f"Запуск: около {weeks} нед. с начала работ.", f"Launch: about {weeks} weeks from the start.",
+                   f"Palaišana: aptuveni {weeks} ned. no darba sākuma."))
     lines.append("")
-    lines.append("Prices are from our public price list; the final scope we fix together on a call."
-                 if en else "Цены из нашего публичного прайса; точный объём закрепим вместе на созвоне.")
-    lines.append("Reply to this email if you have questions." if en else "Если есть вопросы, просто ответьте на это письмо.")
+    lines.append(t("Цены из нашего публичного прайса; точный объём закрепим вместе на созвоне.",
+                   "Prices are from our public price list; the final scope we fix together on a call.",
+                   "Cenas ir no mūsu publiskā cenrāža; precīzu apjomu saskaņosim kopā zvana laikā."))
+    lines.append(t("Если есть вопросы, просто ответьте на это письмо.", "Reply to this email if you have questions.",
+                   "Ja ir jautājumi, vienkārši atbildiet uz šo vēstuli."))
     return subj, "\n".join(lines), monthly, once
 
 
@@ -122,7 +131,7 @@ def draft(lead_id: int, services: list[str], goal: str | None = None, lang: str 
         if facts.get("lead_type") in NOISE:
             raise ProposalDenied("not a client: no proposal")
         lead = db.get(Lead, lid)
-        lang = lang if lang in ("ru", "en") else (lead.language if lead.language in ("ru", "en") else "ru")
+        lang = next((x for x in (lang, lead.language) if x in ("ru", "en", "lv")), "ru")
         name = lead.name or facts.get("name")
         subj, body, monthly, once = render(lang, name, facts, services, goal)
         flags = []
@@ -275,16 +284,12 @@ def release_stuck(now: datetime | None = None) -> int:
 
 def _tell_lead(lid: int, lang: str, to: str, services: list[str], monthly: int, once: int) -> None:
     """Короткая выжимка в канал, где лид пишет (случай 4 в плане: «в мессенджере у лида выжимка»)."""
-    en = lang == "en"
-    names = ", ".join(catalog()[s]["name"][lang] for s in services)
-    money = " + ".join(x for x in ((f"{'from' if en else 'от'} {_eur(monthly)}{'/month' if en else '/мес'}")
-                                    if monthly else "", f"{_eur(once)} {'one-off' if en else 'разово'}" if once
-                                    else "") if x)
-    user, _, dom = to.partition("@")
-    txt = (f"We have sent the proposal to {user[:2]}***@{dom}: {names}, {money}. Reply here or to the email "
-           "with any questions." if en else
-           f"Отправили предложение на почту {user[:2]}***@{dom}: {names}, {money}. Вопросы можно задать здесь или "
-           "ответом на письмо.")
+    names = ", ".join(catalog()[x]["name"][lang] for x in services)
+    money, (user, _, dom) = _total(lang, monthly, once), to.partition("@")
+    mail = f"{user[:2]}***@{dom}: {names}, {money}"
+    txt = {"en": f"We have sent the proposal to {mail}. Reply here or to the email with any questions.",
+           "lv": f"Piedāvājums nosūtīts uz e-pastu {mail}. Jautājumus varat uzdot šeit vai atbildot uz vēstuli.",
+           }.get(lang, f"Отправили предложение на почту {mail}. Вопросы можно задать здесь или ответом на письмо.")
     with session() as db:
         last = db.scalar(select(Message).where(Message.lead_id == lid, Message.direction == "in",
                                                Message.channel != "email")

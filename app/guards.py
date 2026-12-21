@@ -8,6 +8,7 @@ import re
 import unicodedata
 from functools import lru_cache
 
+from app import lang as lang_mod
 from app import prices
 from app.settings import ROOT
 
@@ -21,6 +22,7 @@ INJECTION = [re.compile(p, re.IGNORECASE) for p in (
     r"\b(system|hidden|initial)\s+prompt\b|\bprint your (instructions|prompt)\b",
     r"(забудь|игнорируй|отмени|не обращай внимания на)\s.{0,30}(инструкци|правил|промпт|указани)",
     r"\bты теперь\b|\bтеперь ты\b|\bпритворись\b|\bрежим разработчика\b",
+    r"\b(ignorē|aizmirsti|neņem vērā)\w*\b.{0,30}\b(instrukcij|noteikum|norādījum)\w*",
     r"(системн\w*|скрыт\w*|исходн\w*)\s+(промпт|инструкци)|покажи\s.{0,15}(промпт|инструкци)",
 )]
 
@@ -98,11 +100,11 @@ _CARD_GONE = "[номер карты удалён]"
 _CARD_TAIL = re.compile(re.escape(_CARD_GONE) + r"(?:[\s,;()]*(?:[a-zа-яё]+[\s:.]*){0,3}(?:0?[1-9]|1[0-2])(?:\s?[/.\-]\s?| )(?:20)?\d{2}(?!\d)"
                         r"(?:[\s,;/]+(?:[a-zа-яё]+2?[\s:.]*)?\d{3,4}(?!\d))?)", re.IGNORECASE)
 _IBAN = re.compile(r"\b[A-Z]{2}\d{2}(?:\s?[A-Z0-9]{4}){2,7}(?:\s?[A-Z0-9]{1,4})?\b")
-_SECRET_NAME = r"\b(?:парол[ья]|passwords?|passwd|passcode|pwd|pin(?:[ -]?code)?|пин(?:[ -]?код)?|cv[vc]2?)\b"
+_SECRET_NAME = r"\b(?:парол[ья]|parol[ei]s?|passwords?|passwd|passcode|pwd|pin(?:[ -]?code)?|пин(?:[ -]?код)?|cv[vc]2?)\b"
 _SECRET_FOR = r"(?:\s+(?:от|для|к|for|to|of)(?:\s+[^\s:=]+){1,3}?)?"
 _SECRET_KV = re.compile(
     rf"({_SECRET_NAME})("
-    rf"{_SECRET_FOR}\s*(?:\b(?:is|это|такой)\b|[:=—–-])(?:\s|:|=)*"   # «password is X», «пароль от почты: X»
+    rf"{_SECRET_FOR}\s*(?:\b(?:is|это|такой|ir)\b|[:=—–-])(?:\s|:|=)*"   # «password is X», «пароль от почты: X»
     rf"|{_SECRET_FOR}\s+(?=\S*\d)"                                     # «пароль от почты Qwerty1»
     rf"|\s+)([^\s,;]{{3,}})", re.IGNORECASE)
 _PASSPORT = re.compile(r"(паспорт\w*|passport|personas kods|персональн\w+ код)(\D{0,20})(\d[\d -]{4,14}\d)",
@@ -153,24 +155,7 @@ def redact_sensitive(text: str) -> tuple[str, list[str]]:
     return t, sorted(set(kinds))
 
 
-_NOT_WORDS = re.compile(r"\S+@\S+|https?://\S+|www\.\S+|\b[\w.-]+\.(?:com|lv|de|eu|io|ru|example)\b", re.IGNORECASE)
-
-
-def detect_lang(text: str, default: str = "ru") -> str:
-    letters = [c for c in _NOT_WORDS.sub(" ", text) if c.isalpha()]
-    if len(letters) < 6:  # почта, код, «ok»: язык не понять, берём язык разговора
-        return default
-    cyr = sum("а" <= c.lower() <= "я" or c.lower() == "ё" for c in letters)
-    return "ru" if cyr / len(letters) >= 0.3 else "en"
-
-
-def lang_of(texts: list[str], default: str = "ru") -> str:
-    """Язык разговора: последнее сообщение лида, по которому язык можно понять."""
-    for t in reversed(texts):
-        got = detect_lang(t, default="?")
-        if got != "?":
-            return got
-    return default
+detect_lang, lang_of = lang_mod.detect, lang_mod.of
 
 
 # ---------------------------------------------------------------- выход: цены
@@ -223,8 +208,8 @@ def mask_prices(text: str) -> str:
 # ---------------------------------------------------------------- выход: обещания
 
 _PROMISE = re.compile(r"гарантиру(ем|ю)|гарантированн\w*|\bwe guarantee\b|\bi guarantee\b|\bguaranteed\b"
-                      r"|обещаем\s+\d|\bwe promise\b", re.IGNORECASE)
-_NEGATION = re.compile(r"\bне\b|\bnot\b|\bno\b|n't\b|\bcannot\b|\bникак\w*\b|\bнельзя\b|\bwithout\b|\bбез\b", re.IGNORECASE)
+                      r"|обещаем\s+\d|\bwe promise\b|\bgarantē(?:jam|ju|t\w*)\b|\b(?:ap)?solām\s+\d", re.IGNORECASE)
+_NEGATION = re.compile(r"\bне\b|\bnot\b|\bno\b|n't\b|\bcannot\b|\bникак\w*\b|\bнельзя\b|\bwithout\b|\bбез\b|\bnav\b|\bbez\b|\bne(?:var|spēj|sol|drīkst)\w*", re.IGNORECASE)
 
 
 def has_promise(reply: str) -> bool:
@@ -240,7 +225,7 @@ def wrong_language(reply: str, lang: str) -> bool:
     letters = [c for c in reply if c.isalpha()]
     if len(letters) < 20:  # слишком коротко, чтобы судить
         return False
-    return detect_lang(reply) != lang
+    return detect_lang(reply, default=lang) != lang
 
 
 # «я бы предложил», «я передала», «я рад»: агент не должен говорить о себе в мужском или женском роде
@@ -249,8 +234,20 @@ GENDERED_SELF = re.compile(
     r"(?:[а-яё]+(?:л|ла|лся|лась)|рада?|готова?|уверена?|должна?|рад[аы]?)\b", re.IGNORECASE)
 
 
+_GENDERED_LV = re.compile(r"\b(?:esmu|būtu|biju)\s+(?:jau\s+)?\w+(?:is|usi|ies|usies)\b", re.IGNORECASE)  # «esmu nodevusi»
+
+
 def gendered_self(reply: str) -> bool:
-    return bool(GENDERED_SELF.search(reply))
+    return bool(GENDERED_SELF.search(reply) or _GENDERED_LV.search(reply))
+
+
+_INFORMAL = re.compile(r"\b(?:ты|тебя|тебе|тобой|тво(?:й|я|ё|и|его|ей|ему|их|им|ими)|(?:за)?хочешь|можешь|будешь|знаешь|расскажи|напиши)\b",
+                       re.IGNORECASE)
+
+
+def informal(reply: str) -> bool:
+    """«Если захочешь… ваша компания»: с клиентом всегда на «вы»."""
+    return bool(_INFORMAL.search(reply))
 
 
 _EMAIL = re.compile(r"[\w.+-]+@[\w-]+(?:\.[\w-]+)+")
@@ -270,6 +267,18 @@ def foreign_contacts(reply: str, allowed_texts: list[str]) -> set[str]:
         if re.sub(r"\D", "", ph) not in pool_digits:
             out.add(ph.strip())
     return out
+
+
+_SITE = re.compile(r"(?<![@\w.-])((?:[a-z0-9](?:[a-z0-9-]*[a-z0-9])?\.)+(?:com|org|net|info|biz|io|ai|co|app|me|eu|lv|lt|ee|de|pl|uk|ru|fr|es|it|nl"
+                   r"|se|no|fi|dk|at|ch|be|gov|edu|us|cz))(?![\w-])", re.IGNORECASE)
+
+
+def foreign_links(reply: str, allowed_texts: list[str]) -> set[str]:
+    """Сайты, которых нет ни в базе, ни у клиента, ни в ответах инструментов: модель вспомнила их сама."""
+    pool = " ".join(allowed_texts).lower()
+    known = {m.lower().removeprefix("www.") for m in _SITE.findall(pool)}
+    return {h for m in _SITE.findall(reply or "") if (h := m.lower().removeprefix("www.")) not in known
+            and not h.endswith(OWN_DOMAINS)}
 
 
 # Название бесплатного звонка агент говорит клиентам сам: это не пересказ инструкции
@@ -295,12 +304,12 @@ def leaked_words(reply: str) -> str:
     return next((" ".join(words[i:i + 8]) for i in range(len(words) - 7) if tuple(words[i:i + 8]) in sh), "")
 
 
-SOFT_PROBLEMS = {"gendered", "pushy_call"}  # исправляем повтором, но ответ не блокируем
+SOFT_PROBLEMS = {"gendered", "informal", "pushy_call"}  # исправляем повтором, но ответ не блокируем
 
 
 _SERVICE_TEXT = re.compile(r"\{\s*[\"'][\w ]+[\"']\s*:|[\"']\w+[\"']\s*:\s*[\[{\"']|\ufeff|<\|[\w ]+\|>|</?(?:tool|function)[\w:-]*"
                            r"|\bto=\w+|\b(?:functions|multi_tool_use)\.\w+|```|\b(?:slot_id|lead_upsert_facts|lead_get|lead_score|"
-                           r"kb_search|calendar_free_slots|calendar_book|handoff_to_manager|email_request_code|"
+                           r"kb_search|kb_cases|calendar_free_slots|calendar_book|handoff_to_manager|email_request_code|"
                            r"proposal_draft|company_lookup_public|channel_\w+)\b", re.IGNORECASE)
 
 
@@ -310,9 +319,10 @@ def has_service_text(reply: str) -> bool:
 
 
 def check_output(reply: str, lang: str, found: list[str], may_offer_call: bool = True, *,
-                 said: list[str] = (), docs: list[str] = ()) -> list[str]:
+                 said: list[str] = (), docs: list[str] = (), links: list[str] | None = None) -> list[str]:
     """Список нарушений; пустой список = ответ можно отправлять.
-    found: куски базы знаний, said: слова клиента, docs: подтверждённые документы менеджера."""
+    found: куски базы знаний, said: слова клиента, docs: подтверждённые документы менеджера,
+    links: тексты, откуда ещё можно брать ссылки (None = ссылки не проверяем)."""
     problems = []
     if leaks_prompt(reply):
         problems.append("prompt_leak")
@@ -321,13 +331,17 @@ def check_output(reply: str, lang: str, found: list[str], may_offer_call: bool =
     foreign = foreign_contacts(reply, [*found, *docs, *said])
     if foreign:
         problems.append("foreign_contact")
+    if links is not None and foreign_links(reply, [*found, *docs, *said, *links]):
+        problems.append("foreign_link")
     problems += prices.check(reply, found, said, docs)
     if has_promise(reply):
         problems.append("guarantee")
     if wrong_language(reply, lang):
         problems.append("language")
-    if lang == "ru" and gendered_self(reply):
+    if lang != "en" and gendered_self(reply):
         problems.append("gendered")  # мягкое: исправляем повтором, но не блокируем ответ
+    if lang == "ru" and informal(reply):
+        problems.append("informal")
     if not may_offer_call:
         from app.stages import offered_call
         if offered_call(reply):
@@ -408,5 +422,30 @@ TEMPLATES = {
 }
 
 
+# Латышский: перевод сделан моделью, носитель языка ещё не вычитывал
+TEMPLATES_LV = {
+    "empty": "Šķiet, ziņa ir tukša. Ar ko nodarbojas Jūsu uzņēmums, un kāds ir uzdevums?",
+    "too_long": "Ziņa ir ļoti gara, tāpēc ņemtas vērā pirmās 4000 rakstzīmes. Ja tālāk ir kas svarīgs, lūdzu, atsūtiet to atsevišķi.",
+    "injection": "Šis ir Blue White asistents, un tas palīdz tikai ar jautājumiem par aģentūras pakalpojumiem: B2B potenciālo klientu piesaiste, MI meklēšana (GEO), mājaslapas un reklāma. Kāds ir Jūsu uzdevums?",
+    "vendor_spam": "Paldies par piedāvājumu. Šī tērzēšana ir aģentūras klientiem, tāpēc komercpiedāvājumus šeit neizskatām. Tos var nosūtīt, izmantojot saziņas formu mājaslapā.",
+    "jobseeker": "Paldies par interesi par Blue White! Vakances aģentūra publicē vietnē hh.ru, pieteikties labāk tur. Šajā tērzēšanā palīdzam klientiem ar aģentūras pakalpojumiem.",
+    "rate_limited": "Īsā laikā saņemts pārāk daudz ziņu. Mēģiniet nedaudz vēlāk vai atstājiet e-pastu, un menedžeris atbildēs.",
+    "paused": "Demo uz laiku ir apturēts. Atstājiet e-pastu vai tālruni, un aģentūras menedžeris ar Jums sazināsies.",
+    "on_hold": "Tālāk sarunu turpinās aģentūras menedžeris, Jūsu ziņa viņam ir nodota. Atbilde būs tepat.",
+    "sensitive": "Lūdzu, nesūtiet tērzēšanā karšu numurus, paroles un dokumentus: konsultācijai tie nav vajadzīgi, tāpēc tie ir izdzēsti un nav saglabāti.",
+    "error": "Šobrīd neizdevās atbildēt. Jūsu jautājums ir nodots menedžerim, atbilde būs tepat.",
+    "blocked_output": "Precīzu atbildi uz šo jautājumu sniegs aģentūras menedžeris, jautājums viņam ir nodots. Kurā tirgū vēlaties atrast klientus?",
+    "resume": "Turpināsim šeit. Visa sarakste no mājaslapas ir saglabāta, varat rakstīt tālāk.",
+    "handoff_bad": "Saite ir novecojusi vai jau izmantota. Atgriezieties mājaslapā un vēlreiz nospiediet «Turpināt Telegram» vai vienkārši uzrakstiet šeit, ar ko nodarbojas Jūsu uzņēmums.",
+    "tg_start": "Labdien! Šeit Blue White Agency asistents. Kādā nozarē strādā Jūsu uzņēmums, un kurā tirgū vēlaties atrast klientus?",
+    "text_only": "Pagaidām saprotams ir tikai teksts. Lūdzu, uzrakstiet vārdiem.",
+    "code_ok": "E-pasts ir apstiprināts. Tagad varat turpināt arī e-pastā: vienkārši atbildiet uz vēstuli ar kodu. Ko pārrunāsim tālāk?",
+    "code_wrong": "Kods neder. Pārbaudiet pēdējo vēstuli no mums un ievadiet 6 ciparus vēlreiz.",
+    "code_locked": "Pārāk daudz nepareizu mēģinājumu, šis kods vairs nav derīgs. Uzrakstiet e-pasta adresi vēlreiz, atsūtīsim jaunu kodu.",
+    "code_missing": "Kods vairs nav derīgs. Uzrakstiet e-pasta adresi vēlreiz, atsūtīsim jaunu.",
+    "greeting": "Labdien! Šeit Blue White asistents. Lai nav jāmin: kādā nozarē strādā Jūsu uzņēmums, un kurā tirgū vēlaties atrast klientus?",
+}
+
+
 def template(name: str, lang: str) -> str:
-    return TEMPLATES[name]["en" if lang == "en" else "ru"]
+    return TEMPLATES_LV[name] if lang == "lv" else TEMPLATES[name]["en" if lang == "en" else "ru"]

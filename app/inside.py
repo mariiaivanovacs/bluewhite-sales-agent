@@ -31,11 +31,11 @@ PAGE = ROOT / "web" / "inside.html"
 
 # ---------------------------------------------------------------- один ход агента по шагам
 
-TOOL_ARGS = {"kb_search": ("query",), "company_lookup_public": ("url",), "calendar_free_slots": ("day", "time"),
+TOOL_ARGS = {"kb_search": ("query",), "kb_cases": ("industry", "market"), "company_lookup_public": ("url",), "calendar_free_slots": ("day", "time"),
              "proposal_draft": ("services",), "channel_handoff_link": ("target",), "channel_send": ("channel",)}
-TOOL_RESULT = {"kb_search": ("chunks",), "company_lookup_public": ("title",), "calendar_free_slots": ("slots",),
+TOOL_RESULT = {"kb_search": ("chunks",), "kb_cases": ("chunks",), "company_lookup_public": ("title",), "calendar_free_slots": ("slots",),
                "calendar_book": ("booked", "label"), "email_request_code": ("sent_to",)}
-STAFF_ARGS = {"handoff_to_manager": ("reason",)}
+STAFF_ARGS = {"handoff_to_manager": ("reason", "kind")}
 
 
 def _short(v, n: int = 200):
@@ -73,7 +73,7 @@ def _step(t: Trace, staff: bool) -> dict | None:
             return None
     elif t.kind == "tool":
         args, res = d.get("args") or {}, d.get("result") or {}
-        layer = 4 if t.name == "kb_search" else 5
+        layer = 4 if t.name in ("kb_search", "kb_cases") else 5
         p = {"tool": t.name} | _pick(args, TOOL_ARGS.get(t.name, ())) | _pick(res, TOOL_RESULT.get(t.name, ()))
         if t.name == "lead_upsert_facts":
             p["facts"] = {k: _short(re.sub(r"\.0$", "", str(v)), 80) for k, v in (args.get("facts") or {}).items()}
@@ -129,7 +129,7 @@ def _turn(rows: list[Trace], text: str, reply: str, redacted: list[str], staff: 
         start = (t.created_at - t0) / timedelta(milliseconds=1) - s["ms"]
         s["after"] = start > total            # запись в CRM идёт уже после ответа
         s["at"] = round(max(start, 0))
-        if s["p"].get("tool") == "kb_search":
+        if s["p"].get("tool") in ("kb_search", "kb_cases"):
             s["cost"] += embed
             embed = 0
             if top:

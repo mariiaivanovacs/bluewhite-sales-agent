@@ -6,7 +6,7 @@
 
 | Кто | Как подключается | Инструменты | Доступ |
 |---|---|---|---|
-| Агент в разговоре (`guest`) | в том же процессе, транспорт в памяти, новая сессия на каждый ход | kb_search, lead_get, lead_upsert_facts, lead_score, company_lookup_public, handoff_to_manager, channel_send, channel_handoff_link | только свой лид: чужой `lead_id` даёт ошибку `forbidden` |
+| Агент в разговоре (`guest`) | в том же процессе, транспорт в памяти, новая сессия на каждый ход | kb_search, kb_cases, lead_get, lead_upsert_facts, lead_score, company_lookup_public, handoff_to_manager, channel_send, channel_handoff_link | только свой лид: чужой `lead_id` даёт ошибку `forbidden` |
 | Менеджер в Claude Desktop (`manager`) | stdio: `uv run python -m mcp_server` | всё, кроме channel_send и channel_handoff_link; плюс leads_list | все лиды, `lead_id` обязателен |
 
 **Проверки на сервере**

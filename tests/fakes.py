@@ -60,8 +60,8 @@ def calls(*items, u=None):
     return SimpleNamespace(output=list(items), output_text="", status="completed", usage=u or usage())
 
 
-def triage(lang="ru", intent="client", signal="none"):
+def triage(lang="ru", intent="client", signal="none", b2b="unknown"):
     import json
-    m = message(json.dumps({"language": lang, "intent": intent, "signal": signal}), u=usage(100, 20))
+    m = message(json.dumps({"language": lang, "intent": intent, "signal": signal, "b2b": b2b}), u=usage(100, 20))
     m._triage = True
     return m

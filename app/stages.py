@@ -20,20 +20,20 @@ NEVER = -99
 
 # Быстрая догадка о сигнале до ответа лёгкой модели: по ней строится первый вызов основной модели.
 _GUESS = [
-    ("complaint", r"жалоб|возмущ|обман(ули|ываете)|верните деньги|ужасн|refund|complain|scam|terrible"),
+    ("complaint", r"жалоб|возмущ|обман(ули|ываете)|верните деньги|ужасн|refund|sūdz|krāpnie|complain|scam|terrible"),
     ("declined_call", (r"(не|no|don'?t)\s+(нужно|надо|хочу|want|need)\s+(\w+\s+)?(звон|созвон|встреч|call|meeting)"
-                      r"|без (звонк|созвон)|no calls?\b|только (в )?(чат|переписк|почт)")),
-    ("wants_human", (r"(живо\w*|настоящ\w*)\s+(человек|менеджер)|позовите|соедините с|переключите на"
+                      r"|без (звонк|созвон)|bez zvan|negribu zvan|no calls?\b|только (в )?(чат|переписк|почт)")),
+    ("wants_human", (r"(dzīv\w*|īst\w*) (cilvēk|menedžer)|(живо\w*|настоящ\w*)\s+(человек|менеджер)|позовите|соедините с|переключите на"
                     r"|\b(human|real person|talk to (a|the) manager)\b")),
-    ("wants_call", (r"(давайте|можно|хочу|готов\w*|запишите)\s+(\w+\s+)?(созвон|звон|встреч)|позвоните"
+    ("wants_call", (r"(давайте|можно|хочу|готов\w*|запишите)\s+(\w+\s+)?(созвон|звон|встреч)|позвоните|piezvaniet|sazvan(āmies|īties)|(gribu|varam|varētu) \w*\s?(zvan|tikties)"
                    r"|(book|schedule|set up)\s+(a\s+)?(call|meeting)|let'?s (talk|call)|call me")),
     ("not_ready", (r"просто (смотр|изуча|интерес|присматр|сравнива)|присматрива|пока не (готов|планир)|не сейчас|позже|после (нового года|праздник)"
-                  r"|подума(ю|ем)|just (looking|browsing)|not (ready|now)|maybe later|next (year|quarter)")),
+                  r"|подума(ю|ем)|tikai skat(os|āmies)|pagaidām ne|padomā(šu|sim)|just (looking|browsing)|not (ready|now)|maybe later|next (year|quarter)")),
     ("objection", (r"гарант|дорого|обманыва|не работа(ет|л)|сожж|забан|заблокир|спам|почему не (свой|нанять)"
-                  r"|guarantee|too expensive|expensive|burn (our|the) domain|get banned|doesn'?t work|why not hire")),
+                  r"|garant|dārg|nestrādā|guarantee|too expensive|expensive|burn (our|the) domain|get banned|doesn'?t work|why not hire")),
 ]
 _GUESS_RE = [(s, re.compile(p, re.IGNORECASE)) for s, p in _GUESS]
-CALL_OFFER = re.compile(r"созвон|звон(ок|ка|ке)|встреч[аеуи]|консультаци|слот|calendar|календар|\bcall\b|meeting"
+CALL_OFFER = re.compile(r"созвон|звон(ок|ка|ке)|встреч[аеуи]|консультаци|слот|zvan(s|u|am|ā|iet)\b|tikšan|konsultācij|calendar|календар|\bcall\b|meeting"
                         r"|book a|30[- ]минут|30[- ]minute", re.IGNORECASE)
 
 NEXT_STEP = {
@@ -45,7 +45,10 @@ NEXT_STEP = {
     "solution": "Answer what they asked first. Then suggest ONE fitting service and, if the knowledge base has "
                 "one, ONE public case from a close niche or market. Not the whole price list.",
     "objections": "They raised a concern. Answer it calmly using the objection playbook and the knowledge base, "
-                  "no promises. Do not push forward in this reply; end with a short check that the concern is addressed.",
+                  "no promises, no push. Then move the conversation on: end with ONE question about THEIR situation that helps "
+                  "with this very concern (what they tried, what result would count, who would handle replies), or, if they have "
+                  "not heard it yet, the price of the service in question or what happens first. Never end by asking whether "
+                  "that answers their question or is clear enough.",
     "book": "Answer what they asked first. Then suggest the free 30-minute market assessment call with a manager "
             "in one sentence and ask which day suits them. One offer, no pressure. If they already want a call or "
             "named a day, show times from calendar_free_slots; when they pick one, book it with calendar_book.",

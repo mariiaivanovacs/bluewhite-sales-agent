@@ -211,7 +211,7 @@ def to_html(text: str) -> str:
     """Ответ агента (простая разметка) -> HTML Telegram. Сначала экранируем, потом **жирный**."""
     t = html.escape(text, quote=False)
     t = re.sub(r"\*\*([^*\n]+)\*\*", r"<b>\1</b>", t)
-    return re.sub(r"^(Источник|Source):\s*", r"\1: ", t, flags=re.MULTILINE)
+    return re.sub(r"^(Источник|Source|Avots):\s*", r"\1: ", t, flags=re.MULTILINE)
 
 
 def split(text: str, limit: int = MAX_LEN) -> list[str]:
@@ -236,7 +236,7 @@ def handle_update(bot: Bot, upd: dict, llm=None) -> None:
     if chat.get("type") != "private" or not user or user.get("is_bot"):
         return  # группы и боты не обслуживаем
     uid, text = str(user["id"]), msg.get("text")
-    lang = "en" if (user.get("language_code") or "").startswith("en") else "ru"
+    lang = {"en": "en", "lv": "lv"}.get((user.get("language_code") or "")[:2], "ru")
     if text is None:
         bot.send(chat["id"], guards.template("text_only", lang))
         return

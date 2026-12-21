@@ -32,9 +32,10 @@ from app.trace import span
 log = logging.getLogger("email")
 SIGNATURE = {
     "ru": "\n\n—\nАссистент Blue White Agency (ИИ). Демо Марии Ивановой, не официальный продукт Blue White.",
+    "lv": "\n\n—\nBlue White Agency asistents (MI). Marijas Ivanovas demo, nav oficiāls Blue White produkts.",
     "en": "\n\n—\nBlue White Agency assistant (AI). A demo by Maria Ivanova, not an official Blue White product.",
 }
-SUBJECT = {"ru": "Blue White Agency: ваш запрос", "en": "Blue White Agency: your request"}
+SUBJECT = {"ru": "Blue White Agency: ваш запрос", "lv": "Blue White Agency: Jūsu pieprasījums", "en": "Blue White Agency: your request"}
 ROBOT_SENDERS = re.compile(r"^(mailer-daemon|postmaster|no-?reply|do-?not-?reply|bounce)", re.IGNORECASE)
 QUOTE_START = re.compile(r"^(>|On .+ wrote:|.+ (пишет|написал[а]?):$|-{2,} ?Original Message|From: .+)", re.IGNORECASE)
 MAX_BODY = 4000

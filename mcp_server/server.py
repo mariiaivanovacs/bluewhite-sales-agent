@@ -80,6 +80,12 @@ def build_server(p: Principal) -> MCPServer:
     def kb_search(query: str, lang: Literal["ru", "en"] | None = None) -> dict:
         return call("kb_search", tools.kb_search, None, query=query, lang=lang)
 
+    @srv.tool(description="Find the agency's public client cases closest to this lead. Use when they ask whether you worked "
+                          "with companies like theirs, or before saying there is no similar case. industry = what they make "
+                          "or do, in English or Russian; market = the country or region they want.")
+    def kb_cases(industry: str, market: str | None = None, lang: Literal["ru", "en"] | None = None) -> dict:
+        return call("kb_cases", tools.kb_cases, None, industry=industry[:200], market=(market or "")[:200] or None, lang=lang)
+
     @srv.tool(description="The lead card: facts, score, linked channels, message count.")
     def lead_get(lead_id: int | None = None) -> dict:
         return call("lead_get", tools.lead_get, target(lead_id))
@@ -99,10 +105,13 @@ def build_server(p: Principal) -> MCPServer:
     def company_lookup_public(url: str, lead_id: int | None = None) -> dict:
         return call("company_lookup_public", tools.company_lookup_public, target(lead_id), url=url)
 
-    @srv.tool(description="Pass the lead to a human manager with a reason. The manager is notified in Telegram.")
+    @srv.tool(description="Tell a human manager about this lead; they are notified in Telegram. kind='person': a human must take "
+                          "over (they asked for a person, a discount or custom terms, a complaint). kind='question': only one "
+                          "detail needs checking and you keep leading the conversation.")
     def handoff_to_manager(reason: str, urgency: Literal["normal", "urgent"] = "normal",
-                           lead_id: int | None = None) -> dict:
-        return call("handoff_to_manager", tools.handoff_to_manager, target(lead_id), reason=reason, urgency=urgency)
+                           kind: Literal["person", "question"] = "person", lead_id: int | None = None) -> dict:
+        return call("handoff_to_manager", tools.handoff_to_manager, target(lead_id), reason=reason,
+                    urgency=urgency, kind=kind)
 
     if p.role == "guest":  # писать лиду и выдавать ссылки может только агент в его же разговоре
         @srv.tool(description="Send a message to the lead in one of the lead's own linked channels "

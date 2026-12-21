@@ -127,12 +127,13 @@
   function tool(p, denied) {
     var n = p.tool, f;
     if (n === "kb_search") return [L("Поиск по базе знаний", "Knowledge search"), "«" + (p.query || "") + "»" + (p.chunks ? " → " + L("найдено кусков: ", "pieces found: ") + p.chunks + (p.top ? L(", близость ", ", match ") + p.top : "") : " → " + L("ничего не нашлось", "nothing found"))];
+    if (n === "kb_cases") return [L("Ищет похожий кейс", "Looks for a similar case"), [p.industry, p.market].filter(Boolean).join(" · ") + (p.chunks ? " → " + L("найдено: ", "found: ") + p.chunks : "")];
     if (n === "lead_upsert_facts") { f = Object.keys(p.facts || {}); return [L("Записывает, что рассказал клиент", "Saves what the client said"), f.map(function (k) { return w(FACT, k) + ": " + (p.facts[k] === "True" ? L("да", "yes") : p.facts[k] === "False" ? L("нет", "no") : p.facts[k]); }).join(" · ") + (p.score != null ? L(" → балл ", " → score ") + p.score : "")]; }
     if (n === "lead_score") return [L("Пересчитывает балл", "Recalculates the score"), p.score != null ? p.score + L(" из 100", " of 100") : ""];
     if (n === "calendar_free_slots") return [L("Ищет свободное время в календаре", "Looks for free time in the calendar"), p.slots ? L("вариантов: ", "options: ") + p.slots : ""];
     if (n === "calendar_book") return [L("Бронирует звонок", "Books the call"), p.booked ? p.label || "" : L("пока не вышло: нужны почта или другое время", "not yet: an email or another time is needed")];
     if (n === "proposal_draft") return [L("Готовит черновик предложения", "Drafts a proposal"), L("Отправить его может только менеджер.", "Only a manager can send it.")];
-    if (n === "handoff_to_manager") return [L("Зовёт менеджера", "Calls a manager"), p.reason || ""];
+    if (n === "handoff_to_manager") return p.kind === "question" ? [L("Просит менеджера уточнить деталь", "Asks a manager to check a detail"), p.reason || ""] : [L("Зовёт менеджера", "Calls a manager"), p.reason || ""];
     if (n === "email_request_code") return [L("Проверяет почту кодом", "Checks the email with a code"), p.sent_to ? L("код ушёл на ", "code sent to ") + p.sent_to : ""];
     if (n === "company_lookup_public") return [L("Читает сайт компании", "Reads the company website"), [p.url, p.title].filter(Boolean).join(" · ")];
     if (n === "channel_handoff_link") return [L("Даёт ссылку на другой канал", "Gives a link to another channel"), chan(p.target)];

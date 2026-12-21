@@ -41,7 +41,7 @@ RESTRICTED = {"discount_apply", "crm_delete", "send_to_unverified_address", "bul
 def test_tool_sets_differ_by_role_and_restricted_tools_do_not_exist():
     lid = new_lead()
     with mcp(Principal("guest", lid, "web")) as g, mcp(Principal("manager")) as m:
-        assert {"kb_search", "lead_get", "lead_upsert_facts", "lead_score", "company_lookup_public",
+        assert {"kb_search", "kb_cases", "lead_get", "lead_upsert_facts", "lead_score", "company_lookup_public",
                 "channel_send", "channel_handoff_link", "handoff_to_manager", "email_request_code",
                 "calendar_free_slots", "calendar_book", "proposal_draft"} == g.names
         assert "leads_list" in m.names and "channel_send" not in m.names and "calendar_book" not in m.names

@@ -36,6 +36,7 @@ agent_registry:
   tool_permissions:
     allowed_tools:
       - "kb_search"
+      - "kb_cases"
       - "lead_get"
       - "lead_upsert_facts"
       - "lead_score"
@@ -102,6 +103,7 @@ integration_layer:
   protocol: "mcp"
   server: "bluewhite-mcp (Python), внешние системы вызываются через вебхуки n8n"
   tools:
+    - { name: "kb_cases",                description: "Ближайшие кейсы агентства по отрасли и рынку, без порога сходства: насколько кейс близок, агент говорит сам." }
     - { name: "kb_search",               description: "Поиск по базе знаний агентства, возвращает куски с URL источника." }
     - { name: "lead_get",                description: "Карточка лида: факты, скоринг, этап, привязанные каналы, сводка истории." }
     - { name: "lead_upsert_facts",       description: "Записать факты из разговора (ниша, рынок, бюджет, срок, роль)." }
@@ -113,7 +115,7 @@ integration_layer:
     - { name: "email_request_code",      description: "Отправить код из 6 цифр на почту, которую назвал лид." }
     - { name: "channel_send",            description: "Отправить сообщение лиду в указанный канал." }
     - { name: "channel_handoff_link",    description: "Создать одноразовую ссылку или код для перехода в другой канал." }
-    - { name: "handoff_to_manager",      description: "Передать лида человеку с причиной; уведомление в Telegram менеджера." }
+    - { name: "handoff_to_manager",      description: "kind=person: передать лида человеку; kind=question: менеджер уточняет одну деталь, агент ведёт разговор дальше; уведомление в Telegram менеджера." }
 
 # Layer 6: Security Infrastructure
 security_infrastructure:

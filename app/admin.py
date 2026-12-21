@@ -10,7 +10,7 @@ from typing import Annotated, Literal
 from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response
 from fastapi.concurrency import run_in_threadpool
 from pydantic import BaseModel, Field
-from sqlalchemy import desc, func, select
+from sqlalchemy import delete, desc, func, select
 from sqlalchemy.dialects.postgresql import distinct_on
 
 from app import activity, auth, autopilot, control, crm, guards, identity, kb, kb_docs, outbound, scoring, tools
@@ -170,7 +170,7 @@ def leads(req: Request):
                 "score": int(facts.get("score") or 0), "label": facts.get("score_label"),
                 "channels": sorted(channels_by[i]),
                 "stage": stage, "tone": tone, "duplicate_of": lead.possible_duplicate_of,
-                "handoff": bool(facts.get("handoff")),
+                "handoff": bool(facts.get("handoff")), "question": bool(facts.get("question")),
                 "first": first_by[i].text[:80] if i in first_by else "", "last_at": last.created_at.isoformat(),
                 "last": " ".join(last.text.split())[:140],
                 "last_by": "lead" if last.direction == "in" else "manager" if route == "manager" else "agent",
@@ -257,7 +257,7 @@ def human_reply(lead_id: int, body: HumanReply):
         lead = _live(db, lead_id)
         lid, ch, was = lead.id, identity.reply_channel(db, lead_id), lead.paused_at
         links = identity.channels_of(db, lid)
-        lang = guards.lang_of([m.text for m in identity.thread(db, lid, last=10) if m.direction == "in"])
+        lang = guards.lang_of([m.text for m in identity.thread(db, lid, last=30) if m.direction == "in"])
         if not ch:
             raise HTTPException(409, "This lead has not written yet, there is nowhere to reply.")
         lead.paused_at = was or func.now()  # часы базы, как у сообщений; до отправки: агент не должен ответить одновременно
@@ -270,6 +270,7 @@ def human_reply(lead_id: int, body: HumanReply):
         raise HTTPException(e.status, str(e)) from e
     with session() as db:
         identity.add_message(db, lid, ch, "out", text, meta={"route": "manager"})
+        db.execute(delete(LeadFact).where(LeadFact.lead_id == lid, LeadFact.key == "question"))  # на вопрос ответили
     return {"ok": True, "channel": ch}
 
 

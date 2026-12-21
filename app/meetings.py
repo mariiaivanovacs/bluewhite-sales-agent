@@ -22,9 +22,11 @@ LOOKAHEAD_DAYS = 7
 MAX_SLOTS = 3
 PREFERRED_HOURS = (10, 14, 11)  # утро, день, утро: на разные дни
 NOISE = {"vendor_spam", "jobseeker"}
-WD = {"ru": ["пн", "вт", "ср", "чт", "пт", "сб", "вс"], "en": ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"]}
+WD = {"ru": ["пн", "вт", "ср", "чт", "пт", "сб", "вс"], "en": ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"],
+      "lv": ["P", "O", "T", "C", "Pk", "S", "Sv"]}
 MON = {"ru": ["янв", "фев", "мар", "апр", "мая", "июн", "июл", "авг", "сен", "окт", "ноя", "дек"],
-       "en": ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"]}
+       "en": ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"],
+       "lv": ["janv.", "febr.", "marts", "apr.", "maijs", "jūn.", "jūl.", "aug.", "sept.", "okt.", "nov.", "dec."]}
 
 
 class MeetingDenied(Exception):
@@ -54,6 +56,10 @@ def label(start: datetime, tz: str, lang: str) -> str:
         place = {"Riga": "Риге", "Moscow": "Москве", "Kuala Lumpur": "Куала-Лумпуру", "London": "Лондону",
                  "Berlin": "Берлину", "Vilnius": "Вильнюсу", "Tallinn": "Таллину", "Warsaw": "Варшаве"}.get(city, city)
         return f"{WD['ru'][t.weekday()]}, {t.day} {MON['ru'][t.month - 1]}, {t:%H:%M} (по {place})"
+    if lang == "lv":
+        place = {"Riga": "Rīgas", "Moscow": "Maskavas", "London": "Londonas", "Berlin": "Berlīnes", "Vilnius": "Viļņas",
+                 "Tallinn": "Tallinas", "Warsaw": "Varšavas"}.get(city)
+        return f"{WD['lv'][t.weekday()]}, {t.day}. {MON['lv'][t.month - 1]}, {t:%H:%M} ({f'pēc {place} laika' if place else city})"
     return f"{WD['en'][t.weekday()]} {t.day} {MON['en'][t.month - 1]}, {t:%H:%M} ({city} time)"
 
 
@@ -93,7 +99,7 @@ def _facts(db, lid: int) -> dict:
 
 
 def _lang(facts: dict, lang: str | None) -> str:
-    return lang if lang in ("ru", "en") else "ru"
+    return lang if lang in WD else "ru"
 
 
 def offered_labels(facts: dict, lang: str, now: datetime | None = None) -> list[dict]:

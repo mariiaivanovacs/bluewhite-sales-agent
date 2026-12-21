@@ -1,6 +1,6 @@
 /* BlueWhite Sales Agent: chat widget. One tag on any page:
      <script src="https://<host>/widget.js" defer></script>
-   Optional: data-lang="ru|en" (default: page <html lang>), data-api="https://<host>" (default: script origin).
+   Optional: data-lang="ru|en|lv" (default: page <html lang>), data-api="https://<host>" (default: script origin).
    Everything lives in a Shadow DOM, so the host page's CSS does not leak in and ours does not leak out. */
 (function () {
   "use strict";
@@ -9,7 +9,8 @@
 
   var me = document.currentScript;
   var API = (me && me.dataset.api) || (me ? new URL(me.src).origin : "");
-  var LANG = ((me && me.dataset.lang) || document.documentElement.lang || "ru").slice(0, 2) === "en" ? "en" : "ru";
+  var LANG = ((me && me.dataset.lang) || document.documentElement.lang || "ru").slice(0, 2);
+  if (LANG !== "en" && LANG !== "lv") LANG = "ru";
   var T = {
     ru: {
       title: "Blue White · ассистент", status: "ИИ, отвечает сразу", open: "Открыть чат с ассистентом Blue White",
@@ -25,6 +26,21 @@
       today: "Сегодня", source: "Источник", dialog: "Чат с ассистентом Blue White",
       pick: "Выберите время для созвона", booked: "Встреча назначена", video: "Ссылка на видеовстречу",
       invite: "Приглашение отправлено на вашу почту", manager: "Менеджер"
+    },
+    lv: {
+      title: "Blue White · asistents", status: "MI, atbild uzreiz", open: "Atvērt tērzēšanu ar Blue White asistentu",
+      close: "Aizvērt tērzēšanu", placeholder: "Rakstiet ziņu…", send: "Sūtīt", label: "Ziņa",
+      teaser: "Kādā nozarē strādājat un kurā tirgū meklējat klientus? Parādīšu cenas un nākamo soli.",
+      tg: "Turpināt Telegram",
+      tgHint: "Atvērsies bots, sarakste saglabāsies",
+      tgFail: "Neizdevās atvērt Telegram. Pēc minūtes mēģiniet vēlreiz.",
+      tgLabel: "Telegram",
+      greeting: "Labdien! Šeit Blue White asistents. Lai nav jāmin: kādā nozarē strādā Jūsu uzņēmums, un kurā tirgū vēlaties atrast klientus?",
+      legal: "Atbild MI. Cenas tikai no mājaslapas cenrāža. Menedžeris pievienosies pēc pieprasījuma.",
+      typing: "Asistents raksta", error: "Neizdevās nosūtīt. Pārbaudiet savienojumu un mēģiniet vēlreiz.",
+      today: "Šodien", source: "Avots", dialog: "Tērzēšana ar Blue White asistentu",
+      pick: "Izvēlieties zvana laiku", booked: "Tikšanās ir ieplānota", video: "Videotikšanās saite",
+      invite: "Ielūgums nosūtīts uz Jūsu e-pastu", manager: "Menedžeris"
     },
     en: {
       title: "Blue White · assistant", status: "AI, replies instantly", open: "Open chat with the Blue White assistant",
@@ -170,7 +186,7 @@
     var out = [], list = null;
     text.split(/\n/).forEach(function (raw) {
       var line = raw.trim();
-      var src = line.match(/^(?:Источник|Source)\s*:\s*(https?:\/\/\S+)$/i);
+      var src = line.match(/^(?:Источник|Source|Avots)\s*:\s*(https?:\/\/\S+)$/i);
       if (src) {
         if (list) { out.push("<ul>" + list.join("") + "</ul>"); list = null; }
         var u = src[1].replace(/[.,;]+$/, "");
@@ -228,7 +244,7 @@
   function load() {
     if (loaded) return;
     loaded = true;
-    note("day", T.today + ", " + new Date().toLocaleDateString(LANG === "en" ? "en-GB" : "ru-RU", { day: "numeric", month: "long" }));
+    note("day", T.today + ", " + new Date().toLocaleDateString({ en: "en-GB", lv: "lv-LV", ru: "ru-RU" }[LANG], { day: "numeric", month: "long" }));
     history().then(function (d) {
       var msgs = (d && d.messages) || [];
       if (!msgs.length) { add("out", T.greeting); return; }

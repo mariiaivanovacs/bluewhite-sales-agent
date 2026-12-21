@@ -42,6 +42,7 @@ def build(now: datetime) -> str | None:
     hot = [i for i in active if f(i, "score_label") == "hot"]
     human = [i for i in real if leads[i].paused_at is None and f(i, "handoff") and not f(i, "meeting_at")
              and i in wrote]
+    asked = [i for i in real if leads[i].paused_at is None and f(i, "question") and i not in human and i in wrote]
     calls = []
     for i in real:
         if at := f(i, "meeting_at"):
@@ -55,6 +56,8 @@ def build(now: datetime) -> str | None:
         lines.append("🔥 Горячие: " + ", ".join(who(i) for i in hot[:5]))
     if human:
         lines.append("🙋 Ждут человека: " + ", ".join(who(i) for i in human[:5]))
+    if asked:
+        lines.append("❓ Нужен ваш ответ на вопрос: " + ", ".join(who(i) for i in asked[:5]))
     if prop := [i for i in real if i in waiting]:
         lines.append("🟡 Предложения ждут решения: " + ", ".join(who(i) for i in prop[:5]))
     for t, i in sorted(calls):

@@ -16,36 +16,42 @@ from app.settings import ROOT
 
 I = re.IGNORECASE
 _NUM = r"\d{1,3}(?:[ \u00a0\u202f\u2009.,]\d{3})+(?!\d)|\d+(?:[.,]\d{1,2})?(?!\d)"
-_EUR = r"€|\beur\b|\beuros?\b|евро\b"
+_EUR = r"€|\beur\b|\beuros?\b|евро\b|\beiro\b"
 _OTHER = r"\$|£|₽|\busd\b|\bgbp\b|долл\w*|\bdollars?\b|фунт\w*|\bpounds?\b|руб\w*"
-_MONTH = r"(?:в|за)\s+месяц|/\s?мес\w*|ежемесячно|per\s+month|a\s+month|/\s?month|/\s?mo\b|monthly"
-_ONCE = r"разово|единоразово|one-?off|one-?time"
+_MONTH = r"(?:в|за)\s+месяц|/\s?мес\w*|ежемесячно|per\s+month|a\s+month|/\s?month|/\s?mo\b|monthly|mēnesī|ik mēnesi|/\s?mēn\w*"
+_ONCE = r"разово|единоразово|one-?off|one-?time|vienreiz\w*"
 _MONEY = re.compile(rf"(?P<c1>{_EUR}|{_OTHER})\s*(?P<n1>{_NUM})|(?P<n2>{_NUM})\s*(?P<c2>{_EUR}|{_OTHER})"
                     rf"|(?P<n3>{_NUM})(?=\s*(?:{_MONTH}))", I)
 _THOUSAND = re.compile(r"(\d+(?:[.,]\d+)?)\s*(?:k\b|к\b|тыс\.?|тысяч\w*|thousand\b)", I)
 _URL = re.compile(r"https?://\S+|\S+@\S+")
 _SENTENCE = re.compile(r"(?<=[.!?])\s+|\n+")
-_TURN = re.compile(r"[,;]?\s*\b(?:но|однако|зато|but|however)\b|;", I)
-_NOT_MONEY = re.compile(r"контакт|запрос|сообщени|лид|письм|встреч|contact|message|request|lead|meeting", I)
+_TURN = re.compile(r"[,;]?\s*\b(?:но|однако|зато|but|however)\b|,\s*bet\b|\btaču\b|;", I)
+_NOT_MONEY = re.compile(r"контакт|запрос|сообщени|лид|письм|встреч|contact|message|request|lead|meeting|kontakt|ziņ|vēstul|tikšan|pieprasījum", I)
 _BUDGET = re.compile(r"бюджет|budget|сделк|(?:средн\w+|average|typical)\W+(?:\w+\W+)?(?:чек|заказ|проект|order|deal|project|sale)"
-                     r"|оборот|выручк|revenue|вы (?:писали|назвали|указали|упомянули)|you (?:mentioned|wrote|told)", I)
+                     r"|budžet|darījum|vidēj\w+ (?:čeks|pasūtījum\w*)|apgrozījum|jūs (?:minējāt|rakstījāt|nosaucāt)|оборот|выручк|revenue|вы (?:писали|назвали|указали|упомянули)|you (?:mentioned|wrote|told)", I)
 _CASE = re.compile(r"за (?:\w+ )?(?:лид|заявк|встреч)|лид\w* (?:по|стоил)|per (?:\w+ )?(?:lead|meeting|request)|\bcp[alc]\b"
-                   r"|кейс|\bcase\b|проект\w* для|для клиента|for a client", I)
-_CLAIM = re.compile(rf"\bот\s+\W*\d|\bfrom\s+\W*\d|сто[ия]т|стоимость|цена|прайс|\bcosts?\b|\bprices?\b|{_MONTH}|{_ONCE}", I)
+                   r"|\bpar (?:\w+ )?(?:pieteikum|tikšan|kontakt)|piemēr|klienta projekt|кейс|\bcase\b|проект\w* для|для клиента|for a client", I)
+_CLAIM = re.compile(rf"\bот\s+\W*\d|\bfrom\s+\W*\d|\bno\s+\W*\d|\bmaksā\b|\bcen[au]\b|сто[ия]т|стоимость|цена|прайс|\bcosts?\b|\bprices?\b|{_MONTH}|{_ONCE}", I)
 _EASY = re.compile(r"не вопрос|нет проблем|не проблема|без проблем|no problem|not a problem|why not|почему (?:бы )?(?:и )?нет", I)
 _DENY = re.compile(
     r"\bне\s+(?:\w+\s+){0,3}?(?:мо[гж]\w*|смо[гж]\w*|подтвержд\w*|подтверд\w*|вижу|указан\w*|соответств\w*|совпада\w*|хват\w*|"
     r"улож\w*|покр\w*|предлага\w*|действу\w*|доступн\w*|является|значится|наш\w*|провер\w*|нашл\w*|заявлен\w*)"
     r"|\bнет\s+(?:в\s|такой|подтвержд|данных|информации|цены|тарифа)|нельзя|невозможно|недостаточно|отлича"
     r"|(?:сверить|проверить|уточнить|проверит|уточнит|сверит)\s+(?:\w+\s+){0,2}(?:договор|обещ|эт[уи]|цен|услови|сумм)"
+    r"|\bne(?:var|varu|varam|spējam|apstiprin\w*|piedāvā\w*|atbilst\w*|pietiek\w*|sedz)\b"
+    r"|\bnav\s+(?:\w+\s+){0,2}(?:apstiprin\w*|mūsu|norādīt\w*|pieejam\w*|iespējam\w*|pietiekam\w*)|(?:€|eiro)\W*(?:ir\s+)?(?:mazāk|zem)\b"
     r"|\b(?:can(?:'|’)?t|cannot|can not|unable|not able|couldn(?:'|’)t)\b"
     r"|\b(?:isn|doesn|don|wasn|won)(?:'|’)t\b|\bnot\s+(?:\w+\s+){0,2}(?:confirm|list|match|our|a price|enough|cover|available)"
     r"|(?:€|евро|euros?)\W*(?:в месяц|a month|per month)?\W*(?:это\s+)?(?:ниже|меньше|(?:is\s+)?below|(?:is\s+)?less than)\b|\b(?:verify|check|confirm)\s+(?:\w+\s+){0,2}(?:agreement|promise|terms|price)\s+with", I)
 # «не могу показать договор, цена 300 €»: отказ про другое, а цена всё-таки названа
 _STILL = re.compile(r"[,:—–](?!\s*(?:что|that|if|если|whether))[^,:—–]*(?:сто[ия]т|цена|\bcosts?\b|price is)", I)
-_WORDS = re.compile(r"(?:сто|двести|\w*(?:ста|сот)|тысяч\w*|hundred|thousand|fifty)\s+(?:€|евро|euros?)", I)
-_DISCOUNT = re.compile(r"скидк|дешевле|discount|% off|cheaper", I)
+_WORDS = re.compile(r"(?:сто|двести|\w*(?:ста|сот)|тысяч\w*|hundred|thousand|fifty|simt\w*|tūksto\w*)\s+(?:€|евро|euros?|eiro)", I)
+_DISCOUNT = re.compile(r"скидк|дешевле|discount|% off|cheaper|atlaid|lētāk", I)
 _PERCENT = re.compile(r"(\d+(?:[.,]\d+)?)\s?%")
+
+
+_TOTAL = re.compile(r"итог|вместе|в сумме|сумма|всего|обе услуги|обе сразу|\bоба\b|\+|\btotal\b|together|combined|\bboth\b|\bsum\b|altogether"
+                    r"|\bkopā\b|\bsumm|\babi\b|\babas\b", I)
 
 
 @lru_cache(maxsize=1)
@@ -128,6 +134,28 @@ def _fits(service: str, value: float, around: str, tail: str) -> bool:
     return False
 
 
+def _is_total(value: float, here: frozenset[str], topic: frozenset[str], sentence: str, talk: str, tail: str) -> bool:
+    """«LinkedIn и GEO вместе от 2 100 €»: складываем цены разных услуг с одинаковой оплатой, по одной на услугу.
+    here: услуги этого предложения, topic: о чём шла речь, talk: весь ответ и слова клиента («1200 + 900 = 2100?»)."""
+    named = _TOTAL.search(sentence) or len(here) > 1 or not here and _TOTAL.search(talk)
+    if not named:                      # «LinkedIn стоит 2 100 €»: одна услуга и ни слова про сумму
+        return False
+    services, around = here | topic, sentence
+    for unit, _ in (("month", _MONTH), ("once", _ONCE)):
+        other = _ONCE if unit == "month" else _MONTH
+        if re.match(rf"\W{{0,3}}(?:{other})", tail, I):
+            continue
+        sums = {(0.0, 0)}
+        for s in services:
+            fit = [p for p in table()[s]["prices"] if p.get("unit") == unit]
+            base = [p["eur"] for p in fit if not p.get("needs")]
+            extra = [p["eur"] for p in fit if p.get("needs") and re.search(p["needs"], around, I)]
+            sums |= {(t + b + e, n + 1 + bool(e)) for t, n in sums for b in base[:1] for e in (0, *extra)}
+        if any(n >= 2 and t == value for t, n in sums):
+            return True
+    return False
+
+
 def _in_document(value: float, services: frozenset[str], docs: list[str]) -> bool:
     """Подтверждённый документ менеджера новее прайса. Но его цена тоже относится к своей услуге."""
     for doc in docs:
@@ -166,6 +194,7 @@ def check(reply: str, found: list[str] = (), said: list[str] = (), docs: list[st
     lead = numbers(said)
     site = {v for t in found for s in _SENTENCE.split(_plain(t)) for _, _, v, _ in _amounts(s)}
     unknown, wrong, discount, words = [], [], [], False
+    talk = " ".join([*said[-2:], reply])
     # если рядом с суммой услуги нет, берём те, о которых шла речь: «LinkedIn за 300?» -> «Да, 300 €»
     topic = frozenset().union(*(services_in(_plain(t)) for t in said))
     for sentence in _SENTENCE.split(_plain(reply)):
@@ -193,6 +222,8 @@ def check(reply: str, found: list[str] = (), said: list[str] = (), docs: list[st
                 continue
             if any(_fits(s, v, sentence, sentence[end:end + 24]) for s in services) or _in_document(v, services, docs):
                 fits_here = True
+                continue
+            if _is_total(v, here, topic, sentence, talk, sentence[end:end + 24]):
                 continue
             if own:
                 floors = [min(p["eur"] for p in table()[s]["prices"] if not p.get("needs")) for s in named]

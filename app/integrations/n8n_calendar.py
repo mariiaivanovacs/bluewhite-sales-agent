@@ -39,7 +39,7 @@ class N8nCalendar:
 
     def book(self, start: str, name: str, email: str, tz: str, lang: str, notes: str) -> dict:
         out = self._post({"action": "book", **self.event, "start": start,
-                          "attendee": {"name": name, "email": email, "timeZone": tz, "language": lang},
+                          "attendee": {"name": name, "email": email, "timeZone": tz, "language": "ru" if lang == "ru" else "en"},
                           "notes": notes})
         if not out.get("uid"):
             raise CRMError(f"Cal.com answered without booking uid: {str(out)[:200]}")

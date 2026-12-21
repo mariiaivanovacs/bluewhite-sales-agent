@@ -598,7 +598,7 @@
   }
 
   // ---------------- leads: список
-  function waits(l) { return l.stage === "Manager" || l.paused || !!l.duplicate_of || l.proposal === "pending" || l.proposal === "failed"; }
+  function waits(l) { return l.stage === "Manager" || l.question || l.paused || !!l.duplicate_of || l.proposal === "pending" || l.proposal === "failed"; }
   var FILTERS = [["all", "All", function () { return true; }], ["you", "Needs you", waits],
     ["hot", "Hot", function (l) { return l.label === "hot"; }],
     ["filtered", "Filtered", function (l) { return l.stage === "Filtered"; }]];
@@ -658,6 +658,7 @@
       return '<li><a class="row-l' + (fresh ? " new" : "") + '" href="#lead-' + l.id + '"' + (state.lead === l.id ? ' aria-current="true"' : "") + '><span class="nm">' + esc(title) + (who ? " <small>" + esc(who) + "</small>" : "") + "</span><time>" + when(l.last_at) + "</time>" +
         '<span class="sn">' + (l.last_by === "lead" ? "" : l.last_by === "manager" ? (staff() ? "You: " : "Manager: ") : "Agent: ") + esc(l.last || l.first) + "</span>" + (fresh ? '<span class="dot"><span class="sr-only">New message</span></span>' : "<span></span>") +
         '<span class="tags">' + tag(l.stage === "Manager" ? "Wants a manager" : l.stage, l.tone) +
+        (l.question && l.stage !== "Manager" ? tag("Question for you", "warn") : "") +
         (l.proposal === "pending" || l.proposal === "failed" ? tag("Proposal to approve", "warn") : l.proposal === "sent" ? tag("Proposal sent", "ok") : "") +
         (l.paused ? tag(staff() ? "You lead" : "With a manager", "warn") : "") + (l.duplicate_of ? tag("Duplicate?", "warn") : "") + (l.demo ? tag("Demo") : "") +
         '<span class="end">' + l.channels.map(function (c) { return '<span title="' + CH[c][0] + '">' + ico(CH[c][1]) + "</span>"; }).join("") + '<span class="pts" title="Score, out of 100">' + l.score + "</span></span></span></a></li>";
@@ -745,11 +746,15 @@
     var p = l.proposal, open = p && (p.status === "pending" || p.status === "failed");
     return (l.paused ? '<div class="bar"><span><b>You lead this conversation.</b> The agent stays silent.</span></div>' : "") +
       (l.facts.handoff && l.stage === "Manager" ? '<div class="bar"><span class="clamp" title="' + esc(reason(l)) + '"><b>Why you are needed:</b> ' + esc(reason(l)) + "</span></div>" : "") +
+      (l.facts.question ? '<div class="bar"><span class="clamp" title="' + esc(clean(l.facts.question)) + '"><b>Question for you:</b> ' + esc(clean(l.facts.question)) + "</span></div>" : "") +
       (open ? '<div class="bar"><span><b>' + (p.status === "failed" ? "The proposal was not sent." : "Proposal waits for you.") + "</b> " + esc(p.services.join(" + ")) + ", " + esc(money(p)) + '</span><button type="button" class="bw-btn bw-btn--solid bw-btn--sm" data-act="prop">Review</button></div>' : "") +
       (l.duplicate_of ? '<div class="bar"><span>This may be the same person as <a href="#lead-' + l.duplicate_of + '">lead #' + l.duplicate_of + '</a>.</span><button type="button" class="bw-btn bw-btn--ghost bw-btn--sm" data-act="not-duplicate">Not the same</button><button type="button" class="bw-btn bw-btn--outline bw-btn--sm" data-act="merge">Merge</button></div>' : "");
   }
   function reason(l) {
-    var r = String(l.facts.handoff || "").replace(/^\w+:\s*/, "");
+    return clean(l.facts.handoff);
+  }
+  function clean(x) {
+    var r = String(x || "").replace(/^\w+:\s*/, "");
     return /^ответ заблокирован фильтром/.test(r) ? "A safety check stopped the agent's answer, so a person should reply." : r;
   }
   function money(p) { return [p.monthly_eur ? "from " + eur(p.monthly_eur) + " a month" : "", p.once_eur ? eur(p.once_eur) + " one-off" : ""].filter(Boolean).join(" + "); }

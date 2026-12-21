@@ -4,26 +4,26 @@
 # unit: month | once; пусто = единица в словах не проверяется. hides: общая услуга, которую заменяет эта.
 services:
   pair:
-    words: 'linked\s?in\W{1,6}(?:(?:и|and|plus|with|вместе с)\W{1,3})?(?:холодн\w*\W+|cold\W+)?(?:e-?mail|письм|рассыл)|(?:e-?mail|письм\w*|рассыл\w*)\W{1,6}(?:(?:и|and|plus|with)\W{1,3})?linked\s?in|оба канала|both channels'
-    not_words: 'кажд|\beach\b|per channel|за один|одного канала|one channel'
+    words: 'linked\s?in\W{1,6}(?:(?:и|and|plus|with|вместе с)\W{1,3})?(?:холодн\w*\W+|cold\W+)?(?:e-?mail|письм|рассыл)|(?:e-?mail|письм\w*|рассыл\w*)\W{1,6}(?:(?:и|and|plus|with)\W{1,3})?linked\s?in|linked\s?in\W{1,3}un\W{1,3}(?:aukst\w*\W+)?e-?past|e-?past\w*\W{1,3}un\W{1,3}linked\s?in|оба канала|both channels|ab[ia] kanāl'
+    not_words: 'кажд|\beach\b|per channel|katr|за один|vien\w* kanāl|одного канала|one channel'
     hides: [leadgen]
     prices: [{eur: 1900, unit: month}]
   leadgen:
-    words: 'linked\s?in|лидоген|lead\s?gen|cold\s+e-?mail|холодн\w*\s+(?:письм|рассыл|e-?mail)|e-?mail[\s-]+(?:outreach|рассыл|campaign)|outreach|аутрич|один канал|one channel|single channel|профил\w+ отправител|sender profile'
+    words: 'linked\s?in|лидоген|lead\s?gen|cold\s+e-?mail|холодн\w*\s+(?:письм|рассыл|e-?mail)|e-?mail[\s-]+(?:outreach|рассыл|campaign)|outreach|аутрич|один канал|one channel|single channel|профил\w+ отправител|sender profile|lidu ģener|klientu piesaist|aukst\w*\s+(?:e-?past|vēstul)|e-?past\w*\s+(?:kampaņ|izsūt|mārketing)|viens kanāls'
     prices:
       - {eur: 1200, unit: month}
       - {eur: 1900, unit: month}
-      - {eur: 400, unit: month, needs: 'дополнительн|ещё один|второй профил|additional|extra|second'}
-      - {eur: 850, unit: once, needs: 'diy|самостоят|сами\b|своими силами|yourself|in-house|сесси|session'}
+      - {eur: 400, unit: month, needs: 'дополнительн|ещё один|второй профил|additional|extra|second|\b(?:two|both)\b[^.]{0,20}(?:profiles|reps)|дв(?:а|ух|умя)\s+профил|оба профил|papildu|otr[aāo]\w*|div\w* profil'}
+      - {eur: 850, unit: once, needs: 'diy|самостоят|сами\b|своими силами|yourself|in-house|сесси|session|saviem spēkiem|patstāvīg|sesij'}
   ai_sdr:
-    words: '\bai[\s-]?sdr\b|ии[\s-]sdr'
+    words: '\bai[\s-]?sdr\b|ии[\s-]sdr|mi[\s-]sdr'
     prices: [{eur: 2500, unit: once}]
   geo:
-    words: '\bgeo\b|ai[\s-]?(?:search|поиск)|нейросет|chatgpt|perplexity|gemini'
+    words: '\bgeo\b|ai[\s-]?(?:search|поиск)|нейросет|chatgpt|perplexity|gemini|(?:\bmi\b|mākslīgā intelekta)[\s-]*meklē'
     hides: [seo, site]
     prices: [{eur: 900, unit: month}]
   seo_audit:
-    words: '(?:seo|сео)[\s-]*(?:аудит|audit)|(?:аудит|audit)\w*\s+(?:сайта|website|site)'
+    words: '(?:seo|сео)[\s-]*(?:аудит|audit)|(?:аудит|audit)\w*\s+(?:сайта|website|site)|(?:mājaslap|vietn)\w*\s+(?:seo\s+)?audit'
     hides: [seo, site]
     prices: [{eur: 350, unit: once}]
   seo:
@@ -31,20 +31,20 @@ services:
     hides: [site]
     prices: [{eur: 350}, {eur: 750}, {eur: 1000}]
   shop:
-    words: 'интернет[\s-]магазин|online (?:shop|store)|e-?commerce'
+    words: 'интернет[\s-]магазин|online (?:shop|store)|e-?commerce|(?:interneta|e-?)[\s-]?veikal'
     hides: [site]
     prices: [{eur: 1200, unit: once}]
   multipage:
-    words: 'многостранич|multi-?page'
+    words: 'многостранич|multi-?page|vairāku lapu|daudzlap'
     hides: [site]
     prices: [{eur: 550, unit: once}]
   landing:
-    words: 'одностранич|лендинг|landing|one-?page|single-?page|визитк'
+    words: 'одностранич|лендинг|landing|one-?page|single-?page|визитк|vienas lapas|vienlap'
     hides: [site]
     prices: [{eur: 300, unit: once}]
   site:
-    words: '\bсайт(?!\w*\s+(?:агентства|blue))|website'
+    words: '\bсайт(?!\w*\s+(?:агентства|blue))|website|mājaslap|tīmekļa vietn'
     prices: [{eur: 300, unit: once}, {eur: 550, unit: once}, {eur: 1200, unit: once}]
   copy:
-    words: 'копирайт|copywrit|за 1\s?000 знаков|1,?000 characters'
+    words: 'копирайт|copywrit|за 1\s?000 знаков|1,?000 characters|1\s?000 (?:rakstu)?zīm'
     prices: [{eur: 70}, {eur: 20}, {eur: 15}]

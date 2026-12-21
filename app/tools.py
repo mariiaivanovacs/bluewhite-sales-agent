@@ -48,6 +48,19 @@ def kb_search(query: str, lang: str | None = None) -> dict:
 
 # ---------------------------------------------------------------- карточка лида
 
+def kb_cases(industry: str, market: str | None = None, lang: str | None = None) -> dict:
+    """Кейсы агентства, близкие по отрасли и отдельно по рынку: одним запросом близкий кейс не находился."""
+    got: dict[str, dict] = {}
+    for q in (industry, market):
+        for h in kb.cases(q, lang=lang) if (q or "").strip() else []:
+            got.setdefault(h["url"], h)
+    if not got:
+        return {"chunks": [], "note": "no public cases found"}
+    return {"chunks": [{"url": h["url"], "text": h["text"], "score": h["score"]} for h in got.values()],
+            "note": "These are the closest public cases, not exact matches. Judge yourself: if none is from their industry, say so "
+                    "plainly and name the ONE closest by product type, buyer or market and why it is close. Skip unrelated ones."}
+
+
 def lead_get(lead_id: int) -> dict:
     with session() as db:
         lead = identity._active(db, lead_id)
@@ -86,11 +99,14 @@ def lead_score(lead_id: int) -> dict:
     return {"score": pts, "label": scoring.label(pts), "reasons": why}
 
 
-def handoff_to_manager(lead_id: int, reason: str, urgency: str) -> dict:
+def handoff_to_manager(lead_id: int, reason: str, urgency: str, kind: str = "person") -> dict:
+    """person: дальше отвечает человек. question: менеджер уточняет одну деталь, а разговор и напоминания идут дальше."""
+    key = "question" if kind == "question" else "handoff"
     with session() as db:
-        identity.set_fact(db, lead_id, "handoff", f"{urgency}: {reason}"[:500], source="agent")
-    integrations.notify_manager(f"Лид #{lead_id} ({urgency}): {reason}", lead_id)
-    return {"ok": True, "manager_notified": True}  # передача записана: менеджер видит её в панели и без Telegram
+        identity.set_fact(db, lead_id, key, f"{urgency}: {reason}"[:500], source="agent")
+    what = "вопрос от клиента, агент продолжает разговор" if key == "question" else urgency
+    integrations.notify_manager(f"Лид #{lead_id} ({what}): {reason}", lead_id)
+    return {"ok": True, "manager_notified": True, "kind": kind}  # передача записана: менеджер видит её в панели и без Telegram
 
 
 def leads_list(min_score: int = 0, limit: int = 20) -> dict:
@@ -150,6 +166,10 @@ CODE_MAIL = {
            ("Ваш код: {code}\n\nВведите его в чате на сайте или в Telegram. Код действует 15 минут.\n"
            "После этого можно отвечать прямо на это письмо, разговор продолжится.\n\n"
            "Если вы ничего не запрашивали, просто удалите письмо.")),
+    "lv": ("Apstiprinājuma kods: {code}",
+           ("Jūsu kods: {code}\n\nIevadiet to tērzēšanā mājaslapā vai Telegram. Kods ir derīgs 15 minūtes.\n"
+           "Pēc tam varat atbildēt uz šo vēstuli, un saruna turpināsies.\n\n"
+           "Ja neko nepieprasījāt, vienkārši izdzēsiet vēstuli.")),
     "en": ("Verification code: {code}",
            ("Your code: {code}\n\nType it in the chat on the website or in Telegram. It is valid for 15 minutes.\n"
            "After that you can reply to this email and the conversation will continue.\n\n"
@@ -160,7 +180,7 @@ CODE_MAIL = {
 def _lang(lead_id: int) -> str:
     from app import guards
     with session() as db:
-        last = [m.text for m in identity.thread(db, lead_id, last=6) if m.direction == "in"]
+        last = [m.text for m in identity.thread(db, lead_id, last=30) if m.direction == "in"]
     return guards.lang_of(last)
 
 

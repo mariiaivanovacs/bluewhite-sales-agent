@@ -109,7 +109,8 @@ def test_night_is_counted_in_the_lead_timezone():
     ({}, {"handoff": "high: x"}, "handed to a manager"),
     ({}, {"meeting_at": "2026-12-10T10:00:00+00:00"}, "a call is booked"),
     ({}, {"last_signal": "not_ready"}, "they said not now"),
-    ({}, {"score": "10"}, "low score"),
+    ({}, {"score": "10", "wants_free_work": "true"}, "low score"),
+    ({}, {"score": "10", "is_b2b": "false"}, "low score"),
     ({"channel": "web", "ext": "web-session-auto-000001"}, {},
      "only the web chat is known, no email or Telegram"),
 ])

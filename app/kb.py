@@ -125,3 +125,24 @@ def search(query: str, top_k: int = TOP_K, threshold: float = THRESHOLD, lang: s
                  "score": round(score, 4)} for c, score, verified in ranked]
         s.data.update(top_score=round(float(rows[0][1]), 4) if rows else None, hits=len(hits))
     return hits
+
+
+CASE_FLOOR = 0.22  # по кейсам сходство ниже, чем по услугам (0.25-0.36): общий порог 0.38 прятал их все
+
+
+def cases(query: str, lang: str | None = None, top: int = 3, embedder: Embedder | None = None,
+          namespace: str = NAMESPACE) -> list[dict]:
+    """Ближайшие кейсы, по одному лучшему куску на кейс. Насколько кейс подходит, решает и говорит агент."""
+    qv = (embedder or get_embedder()).embed([query])[0]
+    with span("kb", "cases", query=query[:200]) as s, session() as db:
+        dist = KbChunk.embedding.cosine_distance(qv)
+        q = select(KbChunk, (1 - dist)).where(KbChunk.namespace == namespace, KbChunk.kind == "case",
+                                              KbChunk.url.contains("/portfolio-item/"))
+        if lang:
+            q = q.where(KbChunk.lang == lang)
+        best: dict[str, dict] = {}
+        for c, score in db.execute(q.order_by(dist).limit(top * 8)):
+            if float(score) >= CASE_FLOOR and len(best) < top:
+                best.setdefault(c.url, {"text": c.text, "url": c.url, "score": round(float(score), 4)})
+        s.data["hits"] = len(best)
+    return list(best.values())

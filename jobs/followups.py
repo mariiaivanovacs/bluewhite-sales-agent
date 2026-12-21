@@ -11,7 +11,7 @@ from zoneinfo import ZoneInfo
 
 from sqlalchemy import func, select
 
-from app import control, crm, guards, identity, llm, meetings, outbound, stages, tools
+from app import control, crm, guards, identity, llm, meetings, outbound, scoring, stages, tools
 from app.db import session
 from app.models import Lead, Message, Proposal
 from app.settings import get_settings
@@ -24,7 +24,7 @@ TOO_OLD = timedelta(days=7)        # сервер долго стоял или �
 QUIET_FROM, QUIET_TO = 22, 8       # по времени лида
 OUR_TURN = {"template:paused", "template:error", "template:rate_limited", "template:on_hold", "template:blocked_output"}
 NOT_CLIENT = {"template:vendor_spam", "template:jobseeker", "template:injection"}
-STOP = re.compile(r"не пиши(те)?\b|больше не (пиш|беспоко)|отпиши(те|сь)|удалите (мои|меня)|\bunsubscribe\b|^\s*(stop|стоп)\s*[.!]?\s*$"
+STOP = re.compile(r"не пиши(те)?\b|больше не (пиш|беспоко)|отпиши(те|сь)|удалите (мои|меня)|\bnerakstiet\b|vairs ne(rakst|traucē)|\bunsubscribe\b|^\s*(stop|стоп)\s*[.!]?\s*$"
                   r"|(stop|don'?t|do not) (contact|messag|writ|email)\w*|leave me alone", re.IGNORECASE)
 NO_SIGNALS = {"not_ready": "they said not now", "complaint": "a complaint: a person answers",
               "existing_client": "already a client", "wants_human": "asked for a person"}
@@ -33,6 +33,9 @@ TEXT = {
     ("ru", 1): "Здравствуйте! Возвращаюсь к нашему разговору. Остались ли вопросы, на которые ответить прямо сейчас?",
     ("ru", 2): "Не буду отвлекать, это последнее напоминание. Если задача снова станет актуальной, просто ответьте "
                "здесь: переписка сохранена, начинать заново не придётся.",
+    ("lv", 1): "Labdien! Atgriežos pie mūsu sarunas. Vai ir palikuši jautājumi, uz kuriem varu atbildēt jau tagad?",
+    ("lv", 2): "Vairāk netraucēšu, šis ir pēdējais atgādinājums. Ja uzdevums atkal kļūs aktuāls, vienkārši atbildiet šeit: "
+               "sarakste ir saglabāta, no jauna sākt nevajadzēs.",
     ("en", 1): "Hello! Coming back to our conversation. Is there anything I can answer for you right now?",
     ("en", 2): "I won't keep nudging you, this is the last reminder. If this becomes relevant again, just reply here: "
                "the conversation is saved, so there is no need to start over.",
@@ -62,6 +65,11 @@ def awake(t: datetime, tz: str) -> datetime:
         return t
     morning = local.replace(hour=QUIET_TO, minute=0, second=0, microsecond=0)
     return (morning + timedelta(days=1) if local.hour >= QUIET_FROM else morning).astimezone(UTC)
+
+
+def _unknown_yet(facts: dict) -> bool:
+    """B2B-компания с низким баллом только потому, что мы мало о ней узнали: минусов нет. Такой лид не «плохой»."""
+    return scoring._bool(facts.get("is_b2b")) is True and not any(w.startswith("-") for w in scoring.score(facts)[1])
 
 
 def check(db, lead: Lead, now: datetime) -> Check:
@@ -97,7 +105,7 @@ def check(db, lead: Lead, now: datetime) -> Check:
         return Check(why=why)
     if stages.base_stage(facts)[0] == "contact":
         return Check(why="too little is known")
-    if stages._int(facts.get("score"), 0) < stages.COLD_SCORE:
+    if stages._int(facts.get("score"), 0) < stages.COLD_SCORE and not _unknown_yet(facts):
         return Check(why="low score")
     prop = db.scalar(select(Proposal.status).where(Proposal.lead_id == lead.id, Proposal.status != "replaced")
                      .order_by(Proposal.id.desc()).limit(1))
@@ -133,7 +141,7 @@ def compose(lead_id: int, c: Check, model: llm.LLM | None = None) -> tuple[str, 
     if any(guards.looks_like_injection(m.text) for m in msgs if m.direction == "in"):
         return fallback, "template"
     may_call = stages.plan(tools.facts_of(lead_id), "none", turn + 1).may_offer_call
-    note = PROMPT.format(language="Russian" if c.lang == "ru" else "English",
+    note = PROMPT.format(language=guards.lang_mod.NAMES[c.lang],
                          call="You may mention a free 30-minute call." if may_call else "Do not mention calls or meetings.",
                          last="Say plainly that this is the last reminder and they can reply any time." if c.n == 2 else "")
     try:
@@ -143,7 +151,8 @@ def compose(lead_id: int, c: Check, model: llm.LLM | None = None) -> tuple[str, 
                          instructions=note, input=[{"role": "user", "content": talk}],
                          reasoning={"effort": "none"}, max_output_tokens=300).output_text or "").strip().strip('"')
         problems = guards.check_output(text, c.lang, [], may_call,
-                                       said=[x.text for x in msgs if x.direction == "in"])
+                                       said=[x.text for x in msgs if x.direction == "in"],
+                                       links=[x.text for x in msgs if x.direction != "in"])
         if not text or len(text) > 600 or problems:
             log.warning("follow-up for lead %s: template instead of the model text (%s)", lead_id, problems or "length")
             return fallback, "template"
