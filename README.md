@@ -38,7 +38,7 @@ docker compose up -d --build
 | `LLM_DAILY_SPEND_LIMIT_USD` | дневной лимит расходов, после него агент встаёт на паузу |
 | `RATE_LIMIT_PER_IP_HOUR`, `RATE_LIMIT_PER_LEAD_DAY` | лимиты сообщений |
 | `AGENT_PAUSED` | аварийная пауза |
-| `MAIL_MODE`, `MAIL_ADDRESS`, `MAIL_APP_PASSWORD` | почтовый канал (демо-ящик Gmail) |
+| `MAIL_MODE`, `MAIL_ADDRESS`, `MAIL_APP_PASSWORD` | почтовый канал: `mock`, `local` (тестовый сервер, см. `docs/mail.md`) или `gmail` (отдельный демо-ящик) |
 
 Режимы отдельных интеграций задают `CRM_MODE`, `CALENDAR_MODE` и `MESSENGER_MODE` (по умолчанию `mock`).
 

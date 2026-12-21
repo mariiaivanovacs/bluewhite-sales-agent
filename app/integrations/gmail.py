@@ -1,4 +1,5 @@
-"""Gmail через SMTP/IMAP и пароль приложения отдельного демо-ящика. Никаких личных ящиков."""
+"""Почта через SMTP/IMAP: Gmail (отдельный демо-ящик, пароль приложения) или локальный тестовый сервер.
+Никаких личных ящиков."""
 
 import email
 import imaplib
@@ -7,15 +8,17 @@ import uuid
 from email.message import EmailMessage as Mime
 from email.utils import formataddr, make_msgid
 
-SMTP_HOST, SMTP_PORT = "smtp.gmail.com", 587
-IMAP_HOST = "imap.gmail.com"
-
 
 class GmailMailer:
     def __init__(self, st) -> None:
         self.address, self.password, self.name = st.mail_address, st.mail_app_password, st.mail_display_name
         if not (self.address and self.password):
             raise RuntimeError("MAIL_ADDRESS / MAIL_APP_PASSWORD are not set")
+        self.smtp, self.imap = (st.mail_smtp_host, st.mail_smtp_port), (st.mail_imap_host, st.mail_imap_port)
+        self.tls = st.mail_tls
+
+    def _box(self) -> imaplib.IMAP4:
+        return (imaplib.IMAP4_SSL if self.tls else imaplib.IMAP4)(*self.imap, timeout=20)
 
     def build(self, to: str, subject: str, body: str, reply_to_ids: list[str] | None = None) -> Mime:
         m = Mime()
@@ -33,8 +36,9 @@ class GmailMailer:
     def send(self, to: str, subject: str, body: str, thread_id: str | None = None,
              reply_to_ids: list[str] | None = None) -> dict:
         m = self.build(to, subject, body, reply_to_ids)
-        with smtplib.SMTP(SMTP_HOST, SMTP_PORT, timeout=20) as s:
-            s.starttls()
+        with smtplib.SMTP(*self.smtp, timeout=20) as s:
+            if self.tls:
+                s.starttls()
             s.login(self.address, self.password)
             s.send_message(m)
         return {"message_id": m["Message-ID"], "thread_id": thread_id}
@@ -43,7 +47,7 @@ class GmailMailer:
         """Новые письма из «Входящих». Прочитанными их помечает mark_seen, когда письмо уже сохранено у нас:
         если сервер упадёт посередине, письмо останется новым и придёт в следующий раз."""
         out = []
-        with imaplib.IMAP4_SSL(IMAP_HOST, timeout=20) as box:
+        with self._box() as box:
             box.login(self.address, self.password)
             box.select("INBOX")
             _, data = box.uid("SEARCH", None, "UNSEEN")
@@ -61,7 +65,7 @@ class GmailMailer:
         uids = [m.bw_uid for m in messages if getattr(m, "bw_uid", None)]
         if not uids:
             return
-        with imaplib.IMAP4_SSL(IMAP_HOST, timeout=20) as box:
+        with self._box() as box:
             box.login(self.address, self.password)
             box.select("INBOX")
             box.uid("STORE", b",".join(uids).decode(), "+FLAGS", "(\\Seen)")

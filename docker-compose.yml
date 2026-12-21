@@ -11,6 +11,8 @@ x-app: &app
     CALENDAR_MODE: ${CALENDAR_MODE:-mock}
     MESSENGER_MODE: ${MESSENGER_MODE:-mock}
     MANAGER_CHAT_ID: ${MANAGER_CHAT_ID:-}
+    MAIL_MODE: ${MAIL_MODE:-mock}
+    MAIL_POLL_SECONDS: ${MAIL_POLL_SECONDS:-120}
 services:
   db:
     image: pgvector/pgvector:pg16
@@ -72,10 +74,18 @@ services:
     depends_on:
       db: { condition: service_healthy }
       api: { condition: service_started }
+  mailserver:   # тестовая почта: SMTP и IMAP только на этом компьютере, наружу ничего не отправляет
+    image: greenmail/standalone:2.1.18
+    profiles: ["localmail"]
+    environment:
+      GREENMAIL_OPTS: >-
+        -Dgreenmail.setup.test.smtp -Dgreenmail.setup.test.imap -Dgreenmail.hostname=0.0.0.0
+        -Dgreenmail.auth.disabled
+    ports: ["127.0.0.1:3025:3025", "127.0.0.1:3143:3143"]
   mail:
     build: .
     command: ["uv", "run", "--no-dev", "python", "-m", "channels.email"]
-    profiles: ["mail"]   # запускается, когда есть демо-ящик: docker compose --profile mail up -d
+    profiles: ["mail", "localmail"]   # есть демо-ящик: --profile mail; тестовый сервер: --profile localmail
     <<: *app
     restart: unless-stopped
     depends_on:

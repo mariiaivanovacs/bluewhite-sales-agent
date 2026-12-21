@@ -4,6 +4,7 @@
 поэтому в письме не может появиться цена, которой нет на сайте агентства."""
 
 import logging
+import re
 from datetime import UTC, datetime, timedelta
 from functools import cache
 from itertools import combinations
@@ -64,6 +65,13 @@ def bad_prices(body: str, services: list[str]) -> set[int]:
     return {int(v) if v == int(v) else v for v in bad | {v for v in unnamed if v not in ok} if v > 0}
 
 
+def _clean_goal(goal: str | None, services: list[str]) -> str:
+    """Цель без сумм не из прайса. Агент пишет её словами клиента вместе с бюджетом («до 2500 евро»), а такая сумма
+    в письме выглядит как наша цена, и проверка не даёт его отправить."""
+    parts = re.split(r"(?<=[,;.])\s+", (goal or "").strip()[:400])
+    return " ".join(x for x in parts if not bad_prices(x, services)).rstrip(" ,;.")
+
+
 def _facts(db, lid: int) -> dict:
     return {f.key: f.value for f in db.query(LeadFact).filter(LeadFact.lead_id == lid)}
 
@@ -92,14 +100,14 @@ def render(lang: str, name: str | None, facts: dict, services: list[str], goal: 
     monthly = sum(int(c["price_eur"]) for _, c in chosen if c["unit"] == "month")
     once = sum(int(c["price_eur"]) for _, c in chosen if c["unit"] == "once")
     weeks = max(int(c.get("setup_weeks", 2)) for _, c in chosen)
-    who = facts.get("company") or name
+    who = facts.get("company") or (name if lang != "ru" else None)   # «для Ольга»: имя по-русски надо склонять
     subj = t("Предложение", "Proposal", "Piedāvājums") + (t(" для ", " for ", ": ") + who if who else "")
     hello = t("Здравствуйте", "Hello", "Labdien") + (f", {name}" if name and lang != "en" else f" {name}" if name else "")
     lines = [hello + t("!", ",", "!"), "",
              t("Спасибо за разговор. Ниже то, что мы предлагаем.", "Thank you for the conversation. Here is what we suggest.",
                "Paldies par sarunu. Zemāk ir mūsu piedāvājums.")]
-    if goal:
-        lines += ["", t("Цель: ", "Goal: ", "Mērķis: ") + goal.strip()[:400].rstrip(".") + "."]
+    if goal := _clean_goal(goal, services):
+        lines += ["", t("Цель: ", "Goal: ", "Mērķis: ") + goal + "."]
     from_, month, one_off = _price_words(lang)
     for _, c in chosen:
         lines += ["", f"{c['name'][lang]} — {from_} {_eur(int(c['price_eur']))}{month if c['unit'] == 'month' else ' ' + one_off}"]

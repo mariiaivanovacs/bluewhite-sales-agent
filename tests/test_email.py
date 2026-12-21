@@ -274,9 +274,56 @@ def test_gmail_marks_read_only_after_saving(monkeypatch):
             log.append((cmd, *a))
             return "OK", [b"7 9"] if cmd == "SEARCH" else [(b"1 (UID 7 BODY[]", raw), b")"] if a[0] == b"7" else [None]
     monkeypatch.setattr(gmail.imaplib, "IMAP4_SSL", Box)
-    g = gmail.GmailMailer(SimpleNamespace(mail_address="a@b.c", mail_app_password="x", mail_display_name="n"))
+    g = gmail.GmailMailer(SimpleNamespace(mail_address="a@b.c", mail_app_password="x", mail_display_name="n",
+                                          mail_smtp_host="s", mail_smtp_port=587, mail_imap_host="i", mail_imap_port=993,
+                                          mail_tls=True))
     got = g.fetch_unseen()
     assert len(got) == 1 and ch._subject(got[0]) == "Карта [номер карты удалён]"
     assert all(c[0] != "STORE" and "RFC822" not in str(c) for c in log)
     g.mark_seen(got)
     assert log[-1] == ("STORE", "7", "+FLAGS", "(\\Seen)")
+
+
+# ---------------------------------------------------------------- какой почтовый сервер
+
+def _settings(**kw):
+    from app.settings import Settings
+    return Settings(_env_file=None, **kw)
+
+
+def test_gmail_defaults_did_not_change():
+    st = _settings(mail_mode="gmail", mail_address="demo@mail.example", mail_app_password="x")
+    assert (st.mail_smtp_host, st.mail_smtp_port, st.mail_imap_host, st.mail_imap_port, st.mail_tls) == (
+        "smtp.gmail.com", 587, "imap.gmail.com", 993, True)
+
+
+def test_local_mode_never_uses_the_real_mailbox():
+    st = _settings(mail_mode="local", mail_address="real@mail.example", mail_app_password="real-secret")
+    assert st.mail_address == "demo-mailbox@bluewhite.demo" and st.mail_app_password != "real-secret"
+    assert (st.mail_smtp_host, st.mail_imap_host, st.mail_tls) == ("mailserver", "mailserver", False)
+
+
+@pytest.mark.parametrize("kw", [{"mail_mode": "gmail", "mail_tls": False},
+                                {"mail_mode": "local", "mail_smtp_host": "smtp.gmail.com"},
+                                {"mail_mode": "local", "mail_imap_host": "mail.example.com"}])
+def test_without_tls_only_the_local_server(kw):
+    with pytest.raises(ValueError, match="TLS"):
+        _settings(**kw)
+
+
+@pytest.mark.parametrize("mode,tls", [("gmail", True), ("local", False)])
+def test_send_uses_tls_except_on_the_local_server(monkeypatch, mode, tls):
+    from app.integrations import gmail
+    log = []
+
+    class Smtp:
+        def __init__(self, host, port, timeout): log.append((host, port))
+        def __enter__(self): return self
+        def __exit__(self, *a): ...
+        def starttls(self): log.append("tls")
+        def login(self, user, password): log.append("login")
+        def send_message(self, m): log.append(m["To"])
+    monkeypatch.setattr(gmail.smtplib, "SMTP", Smtp)
+    gmail.GmailMailer(_settings(mail_mode=mode, mail_address="d@mail.example", mail_app_password="x")).send("a@b.c", "s", "b")
+    assert ("tls" in log) is tls and log[-1] == "a@b.c"
+    assert log[0] == (("smtp.gmail.com", 587) if tls else ("mailserver", 3025))

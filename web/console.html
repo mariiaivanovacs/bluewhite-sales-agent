@@ -393,7 +393,7 @@
   <!-- CRM -->
   <div class="view" id="view-crm" hidden>
     <div class="toolbar"><div class="crm-sum" id="crm-sum"></div><span class="muted" id="crm-mode"></span></div>
-    <p class="note" style="margin:0 0 14px">Deals exactly as the agent sends them to HubSpot: stage, amount (budget €/month) and priority. The conversation itself never leaves this panel.</p>
+    <p class="note" style="margin:0 0 14px">Deals in the format the agent sends to HubSpot: stage, amount (budget €/month) and priority. The conversation itself never leaves this panel.</p>
     <div class="board" id="crm-board"><div class="skel" aria-hidden="true"><div></div><div></div></div></div>
   </div>
 
@@ -572,7 +572,7 @@
   function loadCrm() {
     return get(API + "/crm").then(function (d) {
       var live = d.mode === "n8n";
-      document.getElementById("crm-mode").textContent = live ? "Live: HubSpot via n8n" : "Demo mode: deals are kept here, not sent to HubSpot";
+      document.getElementById("crm-mode").textContent = !live ? "Demo CRM: deals are kept here, not sent to HubSpot" : d.demo ? "Demo CRM through real n8n, not a HubSpot account" : "Live: HubSpot via n8n";
       var kept = Object.keys(d.kept_out).map(function (k) { return d.kept_out[k] + " " + k; }).join(", ");
       document.getElementById("crm-sum").innerHTML = "<span>Open pipeline <strong>" + d.pipeline_eur_month.toLocaleString("en-GB").replace(/,/g, " ") + " €</strong>/month</span>" +
         '<span class="muted">Only leads with score ≥ ' + d.min_score + " (or handed to a manager) go to CRM" + (kept ? "; kept out: " + esc(kept) : "") + "</span>";
@@ -963,7 +963,7 @@
     return get(API + "/mail").then(function (d) {
       state.mails = d.mails;
       document.getElementById("mbox-addr").textContent = d.address;
-      document.getElementById("mbox-mode").textContent = d.mode === "gmail" ? "· real Gmail" : "· demo mode, nothing leaves the server";
+      document.getElementById("mbox-mode").textContent = d.mode === "gmail" ? "· real Gmail" : d.mode === "local" ? "· test mail server, nothing leaves this computer" : "· demo mode, nothing leaves the server";
       document.getElementById("mail-count").textContent = d.mails.length + " emails";
       renderMail();
       if (quiet === true && document.getElementById("reader").children.length) return;

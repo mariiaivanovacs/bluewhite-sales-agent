@@ -31,7 +31,7 @@ def get(name: str, lead_id: int | None = None):
     if is_demo(lead_id):
         return _mock[name]
     st = get_settings()
-    if name == "mailer" and st.mail_mode == "gmail":  # почту можно включить раньше остальных интеграций
+    if name == "mailer" and st.mail_mode != "mock":  # почту можно включить раньше остальных интеграций
         if "mailer" not in _live:
             from app.integrations.gmail import GmailMailer
             _live["mailer"] = GmailMailer(st)

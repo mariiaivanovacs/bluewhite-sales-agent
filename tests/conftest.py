@@ -9,6 +9,7 @@ from sqlalchemy import create_engine, text
 os.environ["INTEGRATIONS_MODE"] = "mock"
 os.environ["CRM_MODE"] = "mock"
 os.environ["CALENDAR_MODE"] = "mock"
+os.environ["MAIL_MODE"] = "mock"  # тесты не шлют писем, даже если стенд запущен с почтой
 for _k in ("TELEGRAM_BOT_TOKEN", "MANAGER_BOT_TOKEN", "MANAGER_CHAT_ID", "ADMIN_PASSWORD",
            "MANAGER_PASSWORD"):
     os.environ[_k] = ""  # настоящие значения из файла настроек в тесты не попадают

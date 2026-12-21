@@ -303,7 +303,7 @@ def how():
                 "kb": {"pages": pages, "chunks": chunks, "documents": docs, "read": read.isoformat() if read else None},
                 "tools": _tools(),
                 "live": {"crm": st.crm_mode == "n8n", "calendar": st.calendar_mode == "n8n",
-                         "telegram": st.messenger_mode == "telegram", "email": st.mail_mode not in ("mock", "")},
+                         "telegram": st.messenger_mode == "telegram", "email": st.mail_mode == "gmail"},
                 "limits": {"ip_hour": st.rate_limit_per_ip_hour, "lead_day": st.rate_limit_per_lead_day},
                 "autopilot": autopilot.alive(now), "week": _numbers(db, now),
                 "example": {"lead_id": found.lead_id, "turn": example[0]} if example else None}

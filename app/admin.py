@@ -581,7 +581,8 @@ def crm_pipeline():
         v.sort(key=lambda d: -d["score"])
     total = sum(int(d["amount"] or 0) for k in ("qualifiedtobuy", "appointmentscheduled") for d in cols[k])
     return {"columns": [{"key": k, "title": t, "deals": cols[k]} for k, t in PIPE],
-            "kept_out": kept_out, "mode": get_settings().crm_mode, "min_score": get_settings().crm_min_score,
+            "kept_out": kept_out, "mode": get_settings().crm_mode,
+            "demo": not get_settings().hubspot_portal_id, "min_score": get_settings().crm_min_score,
             "pipeline_eur_month": total}
 
 

@@ -130,7 +130,7 @@ def build_server(p: Principal) -> MCPServer:
                               "manager to review and send by email. Use when they ask for a proposal / offer / "
                               "quote in writing, or after the call is booked and they want details. services: 1-2 "
                               "ids from: linkedin_outreach, cold_email, linkedin_email, ai_sdr, ai_search, "
-                              "seo_audit, seo, website. goal: their goal in one sentence, in their words.")
+                              "seo_audit, seo, website. goal: their goal in one sentence, in their words, without budget or prices.")
         def proposal_draft(services: list[str], goal: str | None = None) -> dict:
             return call("proposal_draft", tools.proposal_draft, target(None), services=services[:2],
                         goal=(goal or "")[:400] or None)

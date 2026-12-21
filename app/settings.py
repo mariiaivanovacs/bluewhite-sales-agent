@@ -5,9 +5,12 @@ from pathlib import Path
 from typing import Literal
 
 import yaml
+from pydantic import model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 ROOT = Path(__file__).resolve().parent.parent
+LOCAL_MAIL_HOSTS = {"mailserver", "localhost", "127.0.0.1"}   # только им можно без TLS
+DEMO_MAILBOX = "demo-mailbox@bluewhite.demo"
 
 
 class Settings(BaseSettings):
@@ -35,11 +38,29 @@ class Settings(BaseSettings):
     manager_password: str = ""  # панель /console: лиды, предложения, база знаний; оба пустые = открыта только локально
 
     # Почта (слайс 6): отдельный демо-ящик Gmail, пароль приложения только в .env
-    mail_mode: Literal["mock", "gmail"] = "mock"
+    # local = тестовый почтовый сервер в docker compose: настоящие SMTP и IMAP, но наружу письма не уходят
+    mail_mode: Literal["mock", "gmail", "local"] = "mock"
+    mail_smtp_host: str = "smtp.gmail.com"
+    mail_smtp_port: int = 587
+    mail_imap_host: str = "imap.gmail.com"
+    mail_imap_port: int = 993
+    mail_tls: bool = True
     mail_address: str = ""
     mail_app_password: str = ""
     mail_display_name: str = "Blue White Agency · ассистент (демо)"
     mail_poll_seconds: int = 120
+
+    @model_validator(mode="after")
+    def _mail_server(self):
+        if self.mail_mode == "local":   # адрес и пароль настоящего ящика на тестовый сервер не отправляем
+            for name, value in {"mail_smtp_host": "mailserver", "mail_smtp_port": 3025,
+                                "mail_imap_host": "mailserver", "mail_imap_port": 3143}.items():
+                if name not in self.model_fields_set:
+                    setattr(self, name, value)
+            self.mail_address, self.mail_app_password, self.mail_tls = DEMO_MAILBOX, "local-test", False
+        if not self.mail_tls and not {self.mail_smtp_host, self.mail_imap_host} <= LOCAL_MAIL_HOSTS:
+            raise ValueError("mail without TLS is allowed only for the local test server")
+        return self
 
     integrations_mode: Literal["mock", "live"] = "mock"
     llm_daily_spend_limit_usd: float = 2.0

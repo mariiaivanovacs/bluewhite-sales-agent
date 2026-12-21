@@ -375,3 +375,23 @@ def test_every_catalog_proposal_passes_its_own_price_check():
 ])
 def test_price_is_checked_with_its_service(line, services, bad):
     assert proposals.bad_prices(line, services) == bad
+
+
+@pytest.mark.parametrize("goal,line", [
+    ("Привлекать польские заводы через LinkedIn, старт в феврале, бюджет до 2500 евро в месяц.",
+     "Цель: Привлекать польские заводы через LinkedIn, старт в феврале."),
+    ("Бюджет до 2 500 €, нужны клиенты в Польше", "Цель: нужны клиенты в Польше."),
+    ("бюджет до 2500 евро", None),
+    ("встречи в Германии", "Цель: встречи в Германии."),
+])
+def test_client_budget_in_the_goal_does_not_block_sending(goal, line):
+    _, body, *_ = proposals.render("ru", "Ольга", {}, ["linkedin_outreach"], goal)
+    assert proposals.bad_prices(body, ["linkedin_outreach"]) == set()
+    assert (line in body) if line else ("Цель" not in body)
+
+
+def test_subject_does_not_use_a_russian_name_in_the_wrong_case():
+    def subj(lang, facts):
+        return proposals.render(lang, "Ольга", facts, ["seo_audit"], None)[0]
+    assert subj("ru", {}) == "Предложение" and subj("ru", {"company": "Nordpump"}) == "Предложение для Nordpump"
+    assert subj("en", {}) == "Proposal for Ольга"
