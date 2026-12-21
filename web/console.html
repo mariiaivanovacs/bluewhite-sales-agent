@@ -206,28 +206,76 @@
   .up li { padding: 10px 14px; border-top: 1px solid var(--bw-line); font-size: 13px; }
   .up li:first-child { border-top: 0; }
   .up b { display: block; }
-  .up a { color: var(--bw-blue-700); font-weight: 600; font-size: 12px; }
-  .weeknav { display: flex; gap: 6px; align-items: center; }
+  .up a, .done h3 a { display: inline-flex; align-items: center; min-height: 32px; }
+  .up a { color: var(--bw-blue-700); font-weight: 600; font-size: 12.5px; }
+  .weeknav .bw-btn { white-space: nowrap; }
+  .weeknav { flex-wrap: wrap; display: flex; gap: 6px; align-items: center; }
 
   /* CRM pipeline */
-  .crm-sum { display: flex; gap: 18px; flex-wrap: wrap; align-items: center; font-size: 13px; }
-  .crm-sum strong { font-size: 18px; color: var(--bw-navy-900); }
-  .board { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 14px; overflow-x: auto; padding-bottom: 6px; }
-  .col { background: #F4F8FB; border-radius: 14px; padding: 10px; min-height: 160px; }
-  .col h3 { font-size: 13px; margin: 2px 4px 10px; display: flex; justify-content: space-between; color: var(--bw-navy-900); }
-  .col h3 span { color: var(--bw-muted); font-weight: 600; }
-  .col--failed { background: #FDF1F1; }
-  .deal { background: #fff; border: 1px solid var(--bw-line); border-radius: 12px; padding: 10px 12px; margin-bottom: 8px; font-size: 12.5px; line-height: 1.45; }
-  .deal b { display: block; font-size: 13.5px; color: var(--bw-navy-900); margin-bottom: 4px; }
-  .deal .row2 { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; margin: 4px 0; }
-  .prio { font-size: 11px; font-weight: 700; padding: 1px 8px; border-radius: 999px; background: #EEF2F6; color: #51606E; }
-  .prio--high { background: #FDECEC; color: #9B1C1C; } .prio--medium { background: #FFF4DB; color: #8A5A00; }
-  .deal .amt { font-weight: 700; color: var(--bw-navy-900); }
-  .deal .sub { color: var(--bw-muted); }
-  .deal a { color: var(--bw-blue-700); font-weight: 600; text-decoration: none; }
-  .deal a:hover { text-decoration: underline; }
-  .deal .err { color: #9B1C1C; }
-  .empty-col { font-size: 12px; color: var(--bw-muted); text-align: center; padding: 18px 6px; }
+  /* CRM: таблица сделок (макет B) */
+  .crm-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px 24px; margin-bottom: 14px; }
+  .crm-head h1 { font-size: 24px; line-height: 1.2; margin: 0; }
+  .crm-sum { font-size: 14px; color: var(--bw-muted); }
+  .crm-sum b { color: var(--bw-navy-900); font-size: 20px; font-weight: 600; font-variant-numeric: tabular-nums; margin-right: 4px; }
+  .crm-mode { margin-left: auto; font-size: 12.5px; font-weight: 600; color: var(--bw-warn); background: var(--bw-warn-bg); border-radius: 8px; padding: 4px 10px; }
+  .crm-mode.live { color: var(--bw-ok); background: var(--bw-ok-bg); }
+  .crm-mode:empty { display: none; }
+  .flt { flex: none; display: flex; gap: 6px; overflow-x: auto; scrollbar-width: none; padding: 3px; margin: 0 -3px 12px; }
+  .flt button { flex: none; font: 500 13px var(--bw-font); min-height: 36px; border: 0; background: transparent; color: var(--bw-muted); border-radius: var(--bw-r-pill); padding: 0 14px; cursor: pointer; }
+  .flt button:hover { background: var(--bw-blue-50); }
+  .flt button[aria-pressed="true"] { background: var(--bw-navy-800); color: #fff; }
+  .flt button:focus-visible, .crm button:focus-visible, .crm a:focus-visible, .cmp a:focus-visible { outline: none; box-shadow: var(--bw-focus); }
+  .crm { width: 100%; border-collapse: collapse; font-size: 13.5px; background: #fff; border-radius: 14px; box-shadow: 0 0 0 1px #DCE8F1; }
+  .crm th { position: sticky; top: 0; z-index: 1; background: #fff; text-align: left; font-size: 12.5px; font-weight: 500; color: var(--bw-muted); border-bottom: 1px solid var(--bw-line); padding: 0; }
+  .crm th:first-child { border-radius: 14px 0 0 0; } .crm th:last-child { border-radius: 0 14px 0 0; }
+  .crm th button { font: inherit; color: inherit; background: none; border: 0; cursor: pointer; padding: 12px 14px; width: 100%; text-align: inherit; white-space: nowrap; }
+  .crm th[aria-sort] button { color: var(--bw-navy-900); font-weight: 600; }
+  .crm th > span:not(.sr-only) { display: block; padding: 12px 14px; }
+  .crm td { padding: 9px 14px; height: 56px; border-bottom: 1px solid #EEF4F9; vertical-align: middle; line-height: 1.4; }
+  .crm tbody tr:last-child td { border-bottom: 0; }
+  .crm tbody tr:hover { background: #F7FBFE; }
+  .crm small { display: block; font-size: 12.5px; color: var(--bw-muted); overflow-wrap: anywhere; }
+  .crm .num { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+  .crm .amt { font-weight: 600; } .crm .rep .amt { font-weight: 500; color: var(--bw-muted); }
+  .crm .nm { display: inline-flex; align-items: center; min-height: 32px; font-weight: 600; font-size: 14px; color: var(--bw-navy-900); text-decoration: none; overflow-wrap: anywhere; }
+  .crm .nm:hover { text-decoration: underline; }
+  .crm .st { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; font-weight: 500; white-space: nowrap; }
+  .crm .st i { width: 8px; height: 8px; border-radius: 50%; background: var(--bw-blue-500); flex: none; }
+  .crm .st--wait { color: var(--bw-warn); } .crm .st--wait i { background: transparent; box-shadow: inset 0 0 0 2px var(--bw-warn); }
+  .crm .st--meet, .crm .st--won { color: var(--bw-ok); } .crm .st--meet i, .crm .st--won i { background: var(--bw-ok); }
+  .crm .st--failed { color: var(--bw-danger); } .crm .st--failed i { background: var(--bw-danger); border-radius: 2px; }
+  .crm .st--lost { color: var(--bw-muted); } .crm .st--lost i { background: #8A9BAA; }
+  .crm .hs { display: flex; align-items: center; width: max-content; min-height: 32px; font-size: 12.5px; font-weight: 600; color: var(--bw-blue-700); }
+  .lnk { font: 600 12.5px var(--bw-font); color: var(--bw-blue-700); background: none; border: 0; padding: 0 4px; min-height: 32px; cursor: pointer; text-decoration: underline; }
+  .crm-foot { font-size: 13px; line-height: 1.5; color: var(--bw-muted); margin: 14px 2px; }
+  .cmp { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 12px; margin-top: 14px; }
+  .cmp section { border: 1px solid var(--bw-line); border-radius: 12px; padding: 12px 14px; font-size: 13px; display: flex; flex-direction: column; }
+  .cmp h3 { font-size: 14px; margin: 0; } .cmp h3 a { display: inline-flex; align-items: center; min-height: 32px; color: var(--bw-blue-700); overflow-wrap: anywhere; }
+  .cmp dl { margin: 6px 0 12px; display: grid; gap: 6px; flex: 1; align-content: start; } .cmp dt { font-size: 12px; color: var(--bw-muted); } .cmp dd { margin: 0; overflow-wrap: anywhere; }
+  .cmp .row { display: flex; flex-wrap: wrap; gap: 8px; }
+  .res { border: 0; padding: 0; margin: 0 0 12px; display: grid; gap: 2px; } .res legend { padding: 0; font-size: 12.5px; color: var(--bw-muted); }
+  .res label { display: flex; align-items: center; gap: 10px; min-height: 40px; font-size: 14px; cursor: pointer; }
+  /* календарь на телефоне: дни списком */
+  .cal-days { display: none; }
+  .cal-days section { padding: 12px 14px; border-top: 1px solid var(--bw-line); font-size: 13px; } .cal-days section:first-child { border-top: 0; }
+  .cal-days h3 { font-size: 14px; margin: 0 0 6px; } .cal-days .today h3 { color: var(--bw-blue-700); }
+  .cal-days .ev { display: flex; align-items: center; gap: 10px; min-height: 44px; margin-bottom: 6px; padding: 6px 12px; box-sizing: border-box; border-radius: 10px; background: var(--bw-navy-800); color: #fff; font-weight: 600; text-decoration: none; overflow-wrap: anywhere; }
+  .cal-days .past .ev, .cal-days .ev.past { background: #5B7285; }
+  .cal-days p { margin: 0; color: var(--bw-muted); line-height: 1.5; }
+  @media (max-width: 760px) {
+    .crm-head { gap: 4px 16px; } .crm-mode { margin-left: 0; }
+    .flt button, .crm .bw-btn, .cmp .bw-btn, .lnk { min-height: 44px; }
+    .crm .nm, .crm .hs, .cmp h3 a { min-height: 44px; }
+    .crm, .crm tbody { display: block; } .crm thead { display: none; }
+    .crm tr { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 2px 12px; padding: 8px 14px 12px; border-bottom: 1px solid #EEF4F9; }
+    .crm tr:last-child { border-bottom: 0; }
+    .crm td { display: block; padding: 0; border: 0; height: auto; }
+    .crm td.c-st { justify-self: end; padding-top: 12px; } .crm td.c-amt { text-align: left; }
+    .crm td.c-score::before { content: "Score "; color: var(--bw-muted); }
+    .crm td.c-act:empty, .crm td.c-next:empty { display: none; }
+    .crm td.c-next { grid-column: 1 / -1; font-size: 13px; margin-top: 4px; } .crm td.c-act { grid-column: 1 / -1; text-align: left; margin-top: 6px; }
+    .crm td.c-none { grid-column: 1 / -1; }
+  }
   [hidden] { display: none !important; }
   .who { gap: 8px; flex: none; }
   @media (min-width: 761px) and (max-width: 1320px) { .topbar { gap: 10px; padding: 0 20px; } .tabs { min-width: 0; flex: 0 1 auto; margin-left: 0; } .tabs a { padding: 0 11px; } }
@@ -318,7 +366,8 @@
     .t-sys { overflow-wrap: anywhere; border-radius: 12px; }
     .foot { padding: 4px 12px; } .foot .demo-note { font-size: 10.5px; }
     .filters button { height: 36px; } .side-h .field { min-height: 40px; }
-    .cal { min-width: 560px; } #cal-body { overflow-x: auto; }
+    .cal, .legend { display: none; } .cal-days { display: block; }
+    .up a, .done h3 a, .toolbar .bw-btn, .auto .bw-btn { min-height: 44px; }
   }
 </style>
 </head>
@@ -392,9 +441,10 @@
 
   <!-- CRM -->
   <div class="view" id="view-crm" hidden>
-    <div class="toolbar"><div class="crm-sum" id="crm-sum"></div><span class="muted" id="crm-mode"></span></div>
-    <p class="note" style="margin:0 0 14px">Deals in the format the agent sends to HubSpot: stage, amount (budget €/month) and priority. The conversation itself never leaves this panel.</p>
-    <div class="board" id="crm-board"><div class="skel" aria-hidden="true"><div></div><div></div></div></div>
+    <div class="crm-head"><h1>CRM</h1><span class="crm-sum" id="crm-sum"></span><span class="crm-mode" id="crm-mode"></span></div>
+    <div class="flt" id="crm-flt" role="group" aria-label="Filter deals"></div>
+    <div id="crm-body"><div class="skel" aria-hidden="true"><div></div><div></div><div></div></div></div>
+    <p class="crm-foot" id="crm-foot"></p>
   </div>
 
   <!-- AUTOPILOT -->
@@ -453,6 +503,7 @@
 
 <dialog class="dlg" id="ask" aria-labelledby="ask-h"><h2 id="ask-h"></h2><p id="ask-p"></p><div class="end"><button type="button" class="bw-btn bw-btn--ghost bw-btn--sm" value="no">Cancel</button><button type="button" class="bw-btn bw-btn--solid bw-btn--sm" value="yes"></button></div></dialog>
 <dialog class="dlg" id="form" style="width:min(520px,calc(100vw - 32px))" aria-labelledby="form-h"></dialog>
+<dialog class="dlg dlg--wide" id="cmp" aria-labelledby="cmp-h"></dialog>
 <dialog class="dlg dlg--wide" id="prop" aria-labelledby="prop-h"></dialog>
 <div class="toast" id="toast" role="status" hidden></div>
 <dialog class="dlg" id="login" aria-labelledby="login-h">
@@ -533,6 +584,14 @@
   function hm(i) { var m = 9 * 60 + i * 30; return ("0" + Math.floor(m / 60)).slice(-2) + ":" + ("0" + m % 60).slice(-2); }
   function fmtDay(iso, opt) { return new Date(iso + "T12:00:00").toLocaleDateString("en-GB", opt); }
 
+  function ranges(ts) {  // ["09:00","09:30","11:00"] -> «09:00–10:00, 11:00–11:30»
+    function mins(t) { return +t.slice(0, 2) * 60 + +t.slice(3); }
+    function clock(m) { return ("0" + Math.floor(m / 60)).slice(-2) + ":" + ("0" + m % 60).slice(-2); }
+    var out = [];
+    ts.map(mins).sort(function (a, b) { return a - b; }).forEach(function (m) { var l = out[out.length - 1]; if (l && l[1] === m) l[1] = m + 30; else out.push([m, m + 30]); });
+    return out.map(function (x) { return clock(x[0]) + "–" + clock(x[1]); }).join(", ");
+  }
+
   function loadCal() {
     return get(API + "/calendar" + (calStart ? "?start=" + calStart : "")).then(function (d) {
       calStart = d.week[0];
@@ -554,6 +613,12 @@
         });
       }
       html += '</div><div class="legend"><span><i style="background:var(--bw-navy-800)"></i>Booked by the agent (click to open the lead)</span><span><i style="background:#E9F7EF;box-shadow:inset 3px 0 0 #8FD1A8"></i>Free in the calendar</span><span><i style="background:repeating-linear-gradient(135deg,#E3E7EB 0 3px,#F7F8FA 3px 6px)"></i>Busy or not bookable</span></div>';
+      html += '<div class="cal-days">' + d.week.map(function (day) {
+        var ms = d.meetings.filter(function (m) { return m.day === day; }), free = ranges(d.free[day] || []), gone = day < d.today;
+        return '<section class="' + (day === d.today ? "today" : gone ? "past" : "") + '"><h3>' + fmtDay(day, { weekday: "long", day: "numeric", month: "short" }) + (day === d.today ? " · today" : "") + "</h3>" +
+          ms.map(function (m) { return '<a class="ev' + (m.past ? " past" : "") + '" href="#lead-' + m.lead_id + '"><span>' + esc(m.time) + "</span><span>" + esc(m.who + (m.demo ? " (demo)" : "")) + "</span></a>"; }).join("") +
+          "<p>" + (free ? "Free: " + free : d.error ? "Free time is not shown" : gone ? (ms.length ? "" : "No calls") : ms.length ? "No other free time" : "No free time") + "</p></section>";
+      }).join("") + "</div>";
       var body = document.getElementById("cal-body"); body.innerHTML = html;
       var up = document.getElementById("up-body");
       up.innerHTML = d.upcoming.length ? '<ul class="up">' + d.upcoming.map(function (m) {
@@ -569,34 +634,112 @@
   document.getElementById("wk-now").addEventListener("click", function () { calStart = null; loadCal(); });
 
   // ---------------- CRM pipeline
+  var crm = { d: null, f: "all", k: "score", dir: -1, busy: {} };
+  var CRM_ST = { not_sent: ["wait", "Not in CRM"], failed: ["failed", "Sync failed"], qualifiedtobuy: ["in", "In CRM"], appointmentscheduled: ["meet", "Call booked"], closedwon: ["won", "Won"], closedlost: ["lost", "Lost"] };
+  var CRM_ORDER = ["failed", "wait", "in", "meet", "won", "lost"];
+  function eurs(n) { return Number(n).toLocaleString("en-GB").replace(/,/g, "\u00a0") + "\u00a0€"; }
+  function crmTodo(x) {  // что дальше: сначала то, что мешает сделке; первое действие становится кнопкой
+    var m = x.meeting, t = [];
+    if (x.st === "failed") t.push({ text: x.error || "The CRM did not answer", act: "sync", label: "Retry", bad: true });
+    if (x.st === "wait") t.push({ text: "Not sent yet", act: "sync", label: "Send to CRM" });
+    if (m && m.past && !x.call_result) t.push({ text: "Call was " + m.riga, act: "result", label: "Add result" });
+    if (x.pending_changes) t.push({ text: "New details not sent", act: "sync", label: "Update CRM" });
+    if (x.duplicates.length) t.push({ text: "Possible duplicate", act: "compare", label: "Compare" });
+    if (x.call_result) t.push({ text: x.call_result.label });
+    if (m && !m.past) t.push({ text: m.riga });
+    return t;
+  }
   function loadCrm() {
     return get(API + "/crm").then(function (d) {
-      var live = d.mode === "n8n";
-      document.getElementById("crm-mode").textContent = !live ? "Demo CRM: deals are kept here, not sent to HubSpot" : d.demo ? "Demo CRM through real n8n, not a HubSpot account" : "Live: HubSpot via n8n";
-      var kept = Object.keys(d.kept_out).map(function (k) { return d.kept_out[k] + " " + k; }).join(", ");
-      document.getElementById("crm-sum").innerHTML = "<span>Open pipeline <strong>" + d.pipeline_eur_month.toLocaleString("en-GB").replace(/,/g, " ") + " €</strong>/month</span>" +
-        '<span class="muted">Only leads with score ≥ ' + d.min_score + " (or handed to a manager) go to CRM" + (kept ? "; kept out: " + esc(kept) : "") + "</span>";
-      document.getElementById("crm-board").innerHTML = d.columns.filter(function (c) { return c.key !== "failed" || c.deals.length; }).map(function (c) {
-        return '<section class="col col--' + c.key + '" aria-label="' + esc(c.title) + '"><h3>' + esc(c.title) + "<span>" + c.deals.length + "</span></h3>" +
-          (c.deals.length ? c.deals.map(function (x) {
-            var when = x.synced_at ? new Date(x.synced_at).toLocaleString("en-GB", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" }) : "";
-            return '<article class="deal"><b>' + esc(x.dealname) + "</b>" +
-              '<div class="row2">' + (x.amount ? '<span class="amt">' + esc(Number(x.amount).toLocaleString("en-GB").replace(/,/g, " ")) + " €/mo</span>" : '<span class="sub">no budget yet</span>') +
-              '<span class="prio prio--' + x.priority + '">' + x.priority + "</span>" + scoreEl(x.score) + "</div>" +
-              '<div class="sub">' + esc(x.contact.email || "no confirmed email") + (x.contact.jobtitle ? " · " + esc(x.contact.jobtitle) : "") + "</div>" +
-              (x.meeting ? '<div class="sub">Meeting: ' + esc(x.meeting.riga) + "</div>" : "") +
-              (x.error ? '<div class="err">' + esc(x.error) + "</div>" : "") +
-              '<div class="sub">' + (x.deal_id ? "deal " + esc(x.deal_id) + (when ? " · synced " + esc(when) : "") : "not sent yet") + (x.pending_changes ? " · changes waiting" : "") + "</div>" +
-              '<div class="row2"><a href="#lead-' + x.lead_id + '">Open lead</a>' + (x.deal_id && !x.pending_changes && !x.error ? "" : ' · <button class="bw-btn bw-btn--outline bw-btn--sm" type="button" data-sync="' + x.lead_id + '">' + (x.error ? "Retry" : "Send now") + "</button>") + (x.deal_url ? ' · <a href="' + esc(x.deal_url) + '" target="_blank" rel="noopener">HubSpot ↗</a>' : "") + "</div></article>";
-          }).join("") : '<div class="empty-col">No deals</div>') + "</section>";
-      }).join("");
-     
-      document.querySelectorAll("#crm-board [data-sync]").forEach(function (b) { b.addEventListener("click", function () {
-        b.disabled = true; b.textContent = "Sending…";
-        fetch(API + "/leads/" + b.dataset.sync + "/crm-sync", { method: "POST", credentials: "same-origin" }).then(function (r) { if (!r.ok) toast("Could not send this lead to the CRM.", true); loadCrm(); }, function () { toast("No connection. Try again.", true); loadCrm(); });
-      }); });
-    }).catch(function () { document.getElementById("crm-board").innerHTML = '<div class="center">Could not load the CRM view. Reload the page.</div>'; });
+      crm.d = d; crm.rows = [];
+      d.columns.forEach(function (c) { c.deals.forEach(function (x) { x.st = CRM_ST[c.key][0]; x.stText = CRM_ST[c.key][1]; x.amt = +x.amount || 0; x.todo = crmTodo(x); crm.rows.push(x); }); });
+      drawCrm();
+    }).catch(function () {
+      if (crm.d) return toast("Could not refresh the CRM list. It shows the last known state.", true);
+      put("crm-body", '<div class="panel center" role="alert"><div><span class="err">Could not load the CRM list</span><p><button type="button" class="bw-btn bw-btn--outline bw-btn--sm" data-crm="reload">Try again</button></p></div></div>');
+    });
   }
+  var CRM_F = [["all", "All", function () { return true; }], ["todo", "Needs action", function (x) { return x.todo.some(function (t) { return t.act; }); }],
+    ["failed", "Sync failed", function (x) { return x.st === "failed"; }], ["wait", "Not in CRM", function (x) { return x.st === "wait"; }], ["in", "In CRM", function (x) { return x.st === "in"; }],
+    ["meet", "Call booked", function (x) { return x.st === "meet"; }], ["closed", "Closed", function (x) { return x.st === "won" || x.st === "lost"; }]];
+  function crmRow(x) {
+    var main = x.todo.filter(function (t) { return t.act; })[0], busy = crm.busy[x.lead_id];
+    var repeat = !x.counted && x.duplicates.length && (x.st === "in" || x.st === "meet") && x.amt;
+    var sub = [x.person !== x.who ? x.person : "", x.contact.jobtitle].filter(Boolean).join(", ");
+    return '<tr><td class="c-name"><a class="nm" data-k="open-' + x.lead_id + '" href="#lead-' + x.lead_id + '">' + esc(x.who) + "</a>" + (sub ? "<small>" + esc(sub) + "</small>" : "") + "</td>" +
+      '<td class="c-st"><span class="st st--' + x.st + '"' + (x.synced_at ? ' title="Sent ' + esc(when(x.synced_at)) + '"' : "") + "><i></i>" + x.stText + "</span>" + (x.deal_url ? '<a class="hs" data-k="hs-' + x.lead_id + '" href="' + esc(x.deal_url) + '" target="_blank" rel="noopener noreferrer">HubSpot ↗</a>' : "") + "</td>" +
+      '<td class="num c-amt' + (repeat ? " rep" : "") + '"><span class="amt">' + (x.amt ? eurs(x.amt) : "–") + "</span>" + (repeat ? "<small>not in the sum</small>" : "") + "</td>" +
+      '<td class="num c-score">' + x.score + "</td>" +
+      '<td class="c-next">' + x.todo.map(function (t, i) {
+        var text = '<span' + (t.bad ? ' class="err"' : "") + ">" + esc(t.text) + "</span>" + (t.act === "compare" && t !== main ? ' <button type="button" class="lnk" data-crm="compare" data-id="' + x.lead_id + '" data-k="cmp-' + x.lead_id + '" aria-label="Compare: ' + esc(x.who) + '">Compare</button>' : "");
+        return i ? "<small>" + text + "</small>" : "<div>" + text + "</div>";
+      }).join("") + "</td>" +
+      '<td class="num c-act">' + (main ? '<button type="button" class="bw-btn bw-btn--outline bw-btn--sm" data-crm="' + main.act + '" data-id="' + x.lead_id + '" data-k="act-' + x.lead_id + '"' + (busy ? ' aria-disabled="true"' : "") + ' aria-label="' + main.label + ": " + esc(x.who) + '">' + (busy ? "Sending…" : main.label) + "</button>" : "") + "</td></tr>";
+  }
+  function drawCrm() {
+    var d = crm.d, el = document.activeElement, key = el && el.closest && el.closest("#view-crm") ? el.dataset.k : "";
+    var mode = document.getElementById("crm-mode"), real = d.mode === "n8n" && !d.demo;
+    mode.className = "crm-mode" + (real ? " live" : "");
+    mode.textContent = real ? "Live: HubSpot" : d.mode === "n8n" ? "Demo CRM through real n8n, not HubSpot" : "Demo CRM, not HubSpot";
+    put("crm-sum", "<b>" + eurs(d.pipeline_eur_month) + "</b>a month in " + d.pipeline_deals + (d.pipeline_deals === 1 ? " deal" : " deals") + (d.pipeline_repeats ? " · " + d.pipeline_repeats + (d.pipeline_repeats === 1 ? " possible duplicate" : " possible duplicates") + " not added" : ""));
+    var pick = CRM_F.filter(function (f) { return f[0] === crm.f; })[0];
+    put("crm-flt", CRM_F.map(function (f) {
+      var n = crm.rows.filter(f[2]).length;
+      return !n && (f[0] === "failed" || f[0] === "closed") && crm.f !== f[0] ? "" : '<button type="button" data-crm="filter" data-v="' + f[0] + '" data-k="f-' + f[0] + '" aria-pressed="' + (crm.f === f[0]) + '">' + f[1] + " " + n + "</button>";
+    }).join(""));
+    var val = { name: function (x) { return x.who.toLowerCase(); }, st: function (x) { return CRM_ORDER.indexOf(x.st); }, amt: function (x) { return x.amt; }, score: function (x) { return x.score; } }[crm.k];
+    var rows = crm.rows.filter(pick[2]).sort(function (a, b) { var p = val(a), q = val(b); return (p > q ? 1 : p < q ? -1 : 0) * crm.dir || b.score - a.score || b.lead_id - a.lead_id; });
+    function th(k, t, cls) { var on = crm.k === k; return '<th scope="col" class="' + (cls || "") + '"' + (on ? ' aria-sort="' + (crm.dir > 0 ? "ascending" : "descending") + '"' : "") + '><button type="button" data-crm="sort" data-v="' + k + '" data-k="s-' + k + '">' + t + (on ? '<span aria-hidden="true">' + (crm.dir > 0 ? " ↑" : " ↓") + "</span>" : "") + "</button></th>"; }
+    put("crm-body", !crm.rows.length ? '<div class="panel center"><div><strong>No deals yet</strong><p>A lead appears here when its score reaches ' + d.min_score + ", a call is booked or a manager is needed.</p></div></div>" :
+      '<table class="crm"><caption class="sr-only">Deals</caption><thead><tr>' + th("name", "Client") + th("st", "Status") + th("amt", "€ a month", "num") + th("score", "Score", "num") + '<th scope="col"><span>What is next</span></th><th scope="col"><span class="sr-only">Action</span></th></tr></thead><tbody>' +
+      (rows.map(crmRow).join("") || '<tr><td colspan="6" class="c-none">Nothing here now. <button type="button" class="lnk" data-crm="filter" data-v="all" data-k="f-all">Show all deals</button></td></tr>') + "</tbody></table>");
+    var out = Object.keys(d.kept_out), total = out.reduce(function (n, k) { return n + d.kept_out[k]; }, 0);
+    put("crm-foot", (total ? total + (total === 1 ? " lead stays" : " leads stay") + " out of the CRM: " + out.map(function (k) { return d.kept_out[k] + " " + (k.indexOf("score") === 0 ? "scored below " + d.min_score : "spam or job seekers"); }).join(", ") + ". " : "") + "Only contact and deal details go to the CRM, never the conversation.");
+    if (key && !document.querySelector('#view-crm [data-k="' + key + '"]')) key = "open-" + key.split("-")[1];
+    var back = key && document.querySelector('#view-crm [data-k="' + key + '"]'); if (back && back !== document.activeElement) back.focus({ preventScroll: true });
+  }
+  function askResult(id, riga, had, after) {  // чем закончился звонок
+    var opts = [["interested", "Call held, still interested"], ["no_show", "Did not come to the call"], ["won", "Became a client"], ["lost", "Not going ahead"]];
+    openForm("How did the call go?", '<div class="fcol"><fieldset class="res"><legend>Call on ' + esc(riga) + "</legend>" + opts.map(function (o) { return '<label><input type="radio" name="result" value="' + o[0] + '"' + (had && had.key === o[0] ? " checked" : "") + ">" + o[1] + "</label>"; }).join("") +
+      '</fieldset><label class="f">Note (optional)<textarea class="field" name="note" rows="3" maxlength="500">' + esc(had ? had.note : "") + '</textarea></label></div><p class="muted" style="margin-top:10px">The result and the note go to the CRM. The lead does not see them.</p>', "Save", function (fm) {
+      var c = fm.querySelector("[name=result]:checked"); if (!c) throw new Error("Choose how the call went.");
+      return api("PUT", "/leads/" + id + "/call-result", { result: c.value, note: fm.elements.note.value.trim() }).then(after);
+    });
+  }
+  function compare(id) {
+    var dlg = document.getElementById("cmp"), x = crm.rows.filter(function (r) { return r.lead_id === id; })[0]; if (!x) return;
+    var others = crm.rows.filter(function (r) { return x.duplicates.indexOf(r.lead_id) >= 0; });
+    function card(r, first) {
+      var kv = [["Person", [r.person, r.contact.jobtitle].filter(Boolean).join(", ") || "Not known"], ["Confirmed email", r.contact.email || "None"], ["Wrote from", r.channels.map(function (c) { return CH[c] ? CH[c][0] : c; }).join(", ")], ["Budget", r.amt ? eurs(r.amt) + " a month" : "Not known"], ["Score", r.score + " of 100"], ["First message", when(r.since)], ["Status", r.stText]];
+      return '<section><h3><a href="#lead-' + r.lead_id + '">' + esc(r.who) + " · lead " + r.lead_id + "</a></h3><dl>" + kv.map(function (k) { return "<div><dt>" + k[0] + "</dt><dd>" + esc(k[1]) + "</dd></div>"; }).join("") + "</dl>" +
+        (first ? "" : '<div class="row"><button type="button" class="bw-btn bw-btn--outline bw-btn--sm" data-apart="' + r.lead_id + '">Different clients</button><button type="button" class="bw-btn bw-btn--outline bw-btn--sm" data-merge="' + r.lead_id + '">Merge…</button></div>') + "</section>";
+    }
+    dlg.innerHTML = '<h2 id="cmp-h">Is this the same client?</h2><p>The company looks the same. That alone does not prove it is one person, so nothing is merged by itself. The sum counts only the largest of these deals.</p><div class="cmp">' + card(x, true) + others.map(function (r) { return card(r); }).join("") + '</div><div class="end"><button type="button" class="bw-btn bw-btn--ghost bw-btn--sm" data-close>Close</button></div>';
+    dlg.onclick = function (e) {
+      if (e.target === dlg || e.target.closest("[data-close]") || e.target.closest("h3 a")) return dlg.close();
+      var b = e.target.closest("[data-apart],[data-merge]"); if (!b) return;
+      var other = +(b.dataset.apart || b.dataset.merge), keep = Math.min(id, other), drop = Math.max(id, other);
+      function end(text) { return function () { dlg.close(); toast(text); loadLeads(); return loadCrm(); }; }
+      if (b.dataset.apart) { b.disabled = true; api("POST", "/leads/" + id + "/not-duplicate", { other: other }).then(end("Kept as two separate clients.")).catch(function (e) { b.disabled = false; oops(e); }); return; }
+      ask("Merge lead " + drop + " into lead " + keep + "?", "The person in the web chat will see the whole shared conversation, so merge only if you are sure it is the same person. If both deals are already in the CRM, close the extra one there.\n\nThis cannot be undone.", "Merge", true)
+        .then(function (y) { if (y) { b.disabled = true; api("POST", "/leads/" + drop + "/merge", { other: keep }).then(end("Merged into lead " + keep + ".")).catch(function (e) { b.disabled = false; oops(e); }); } });
+    };
+    dlg.showModal();
+  }
+  document.getElementById("view-crm").addEventListener("click", function (e) {
+    var b = e.target.closest("[data-crm]"); if (!b) return;
+    var v = b.dataset.v, id = +b.dataset.id, x = id && crm.rows.filter(function (r) { return r.lead_id === id; })[0];
+    if (b.dataset.crm === "reload") return loadCrm();
+    if (b.dataset.crm === "filter") { crm.f = v; return drawCrm(); }
+    if (b.dataset.crm === "sort") { crm.dir = v === crm.k ? -crm.dir : v === "name" || v === "st" ? 1 : -1; crm.k = v; return drawCrm(); }
+    if (b.dataset.crm === "compare") return compare(id);
+    if (b.dataset.crm === "result") return askResult(id, x.meeting.riga, null, function () { toast("Call result saved."); return loadCrm(); });
+    if (crm.busy[id]) return;
+    crm.busy[id] = true; drawCrm();
+    api("POST", "/leads/" + id + "/crm-sync").then(function (r) {
+      if (r.status === "failed") toast("Not sent: " + r.error, true); else if (r.status === "skipped") toast("Not sent: this lead no longer qualifies (" + r.why + ").", true); else toast(x.who + " is in the CRM.");
+    }, oops).then(function () { delete crm.busy[id]; return loadCrm(); });
+  });
 
   // ---------------- leads: список
   function waits(l) { return l.stage === "Manager" || l.question || l.paused || !!l.duplicate_of || l.proposal === "pending" || l.proposal === "failed"; }
@@ -748,6 +891,7 @@
     return (l.paused ? '<div class="bar"><span><b>You lead this conversation.</b> The agent stays silent.</span></div>' : "") +
       (l.facts.handoff && l.stage === "Manager" ? '<div class="bar"><span class="clamp" title="' + esc(reason(l)) + '"><b>Why you are needed:</b> ' + esc(reason(l)) + "</span></div>" : "") +
       (l.facts.meeting_cancelled && !l.facts.meeting_at ? '<div class="bar"><span><b>The call was cancelled in the calendar.</b> It was ' + esc(new Date(l.facts.meeting_cancelled).toLocaleString("en-GB", { timeZone: "Europe/Riga", weekday: "short", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" })) + " (Riga). The agent will not remind them.</span></div>" : "") +
+      (l.meeting && l.meeting.past && !l.call_result ? '<div class="bar"><span><b>How did the call go?</b> It was ' + esc(l.meeting.riga) + '.</span><button type="button" class="bw-btn bw-btn--solid bw-btn--sm" data-act="result">Add result</button></div>' : "") +
       (l.facts.question ? '<div class="bar"><span class="clamp" title="' + esc(clean(l.facts.question)) + '"><b>Question for you:</b> ' + esc(clean(l.facts.question)) + "</span></div>" : "") +
       (open ? '<div class="bar"><span><b>' + (p.status === "failed" ? "The proposal was not sent." : "Proposal waits for you.") + "</b> " + esc(p.services.join(" + ")) + ", " + esc(money(p)) + '</span><button type="button" class="bw-btn bw-btn--solid bw-btn--sm" data-act="prop">Review</button></div>' : "") +
       (l.duplicate_of ? '<div class="bar"><span>This may be the same person as <a href="#lead-' + l.duplicate_of + '">lead #' + l.duplicate_of + '</a>.</span><button type="button" class="bw-btn bw-btn--ghost bw-btn--sm" data-act="not-duplicate">Not the same</button><button type="button" class="bw-btn bw-btn--outline bw-btn--sm" data-act="merge">Merge</button></div>' : "");
@@ -789,6 +933,8 @@
     var p = l.proposal, mail = l.channels.email;
     if (l.stage === "Filtered") return "Nothing to do. This is not a client.";
     if (l.meeting && !l.meeting.past) return "Prepare for the call on " + l.meeting.riga + ".";
+    if (l.meeting && !l.call_result) return "Write down how the call went.";
+    if (l.call_result) return { interested: "The client is still interested. Agree on the next step.", no_show: "They did not come. Offer a new time.", won: "This is a client now. Nothing else to do here.", lost: "Closed. Nothing else to do here." }[l.call_result.key];
     if (l.stage === "Manager") return "Answer the lead yourself. The reason is above the conversation.";
     if (openDeal(p)) return mail ? "Check the proposal and send it." : "Get a confirmed email, then send the proposal.";
     if (p && p.status === "sent") return "Proposal sent. Agree on a call.";
@@ -825,10 +971,12 @@
       text("budget_eur_month", "Budget") + text("deal_size_eur", "Their deal") + (f.timeline_months ? kv("Start", esc(factVal("timeline_months", f.timeline_months))) : "") +
       (p ? kv("Proposal", esc(p.services.join(" + ")) + "<small>" + esc(propState(p)) + "</small>", p.subject + "\n\n" + p.body, "Proposal text") : "") +
       (m ? kv("Call", (m.past ? "Was " : "") + esc(m.riga) + (m.lead ? "<small>for the lead: " + esc(m.lead) + "</small>" : ""), m.url || m.riga, m.url ? "Call link" : "Call time") : "") +
+      (l.call_result ? kv("Call result", esc(l.call_result.label) + (l.call_result.note ? "<small>" + esc(l.call_result.note) + "</small>" : "")) : "") +
       (me ? kv("HubSpot", hs + (c.mode === "mock" ? "<small>demo mode</small>" : ""), c.deal_url || c.deal_id, c.deal_url ? "HubSpot link" : "HubSpot deal number") : "");
     var acts = !me ? "" : (p ? btn("prop", openDeal(p) ? "Review proposal" : "Read proposal", openDeal(p) ? "solid" : "") : "") +
       (!openDeal(p) && l.stage !== "Filtered" ? btn("prop-new", "New proposal", p || m ? "" : "solid") : "") +
       (m && m.url && !m.past ? '<a class="bw-btn bw-btn--solid bw-btn--sm" href="' + esc(m.url) + '" target="_blank" rel="noopener noreferrer">Join call ↗</a>' : "") +
+      (l.call_result ? btn("result", "Change call result") : "") +
       (c.status === "failed" || c.status === "pending" ? btn("crm", c.status === "failed" ? "Retry HubSpot" : "Send to HubSpot") : "") +
       (c.deal_url ? '<a class="bw-btn bw-btn--outline bw-btn--sm" href="' + esc(c.deal_url) + '" target="_blank" rel="noopener noreferrer">Open in HubSpot ↗</a>' : "");
     var why = l.why.map(function (w) { var x = w.match(/^([+-]\d+)\s*(.*)$/); return x ? "<li><b" + (x[1][0] === "-" ? ' class="neg"' : "") + ">" + esc(x[1]) + "</b>" + esc(x[2]) + "</li>" : "<li>" + esc(w) + "</li>"; }).join("");
@@ -899,6 +1047,7 @@
     tech: function (l, b) { state.tech = b.checked; document.getElementById("thread").classList.toggle("tech", state.tech); },
     hold: function (l, b) { b.disabled = true; return api("PUT", "/leads/" + l.id + "/pause", { paused: !l.paused }).then(done(l, l.paused ? "The agent answers this lead again." : "The agent is silent for this lead.")); },
     crm: function (l, b) { b.disabled = true; b.textContent = "Sending…"; return api("POST", "/leads/" + l.id + "/crm-sync").then(done(l)); },
+    result: function (l) { askResult(l.id, l.meeting.riga, l.call_result, done(l, "Call result saved.")); },
     prop: function (l) { openProp(l); },
     "prop-new": function (l) { return newProposal(l); },
     edit: function (l) { editLead(l); },

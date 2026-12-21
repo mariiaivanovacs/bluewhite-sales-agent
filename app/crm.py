@@ -11,7 +11,7 @@ from datetime import UTC, datetime
 
 from sqlalchemy import text
 
-from app import identity, integrations, scoring
+from app import deals, identity, integrations, scoring
 from app.db import session
 from app.integrations.n8n_crm import StaleId
 from app.models import LeadFact
@@ -81,6 +81,7 @@ def build(lead_id: int, known: tuple[str | None, dict, dict] | None = None) -> t
     title = facts.get("company") or name or f"Visitor #{lid}"
     stage = ("booked" if facts.get("meeting_at") else "manager" if facts.get("handoff")
              else (facts.get("stage") or "contact"))
+    result = deals.call_result(facts)
     desc = "\n".join(x for x in (
         f"Score: {score}/100 ({', '.join(reasons)})" if reasons else f"Score: {score}/100",
         f"Niche: {facts['niche']}" if facts.get("niche") else "",
@@ -89,11 +90,12 @@ def build(lead_id: int, known: tuple[str | None, dict, dict] | None = None) -> t
         f"Start in, months: {_int(facts['timeline_months'])}" if facts.get("timeline_months") else "",
         f"Sales stage (agent): {stage}",
         f"Meeting: {facts['meeting_at']}" if facts.get("meeting_at") else "",
+        f"Call result: {result['label']}" if result else "",
         f"Channels: {', '.join(sorted(channels))}",
         "Source: BlueWhite Sales Agent demo",
     ) if x)
     deal = {"dealname": f"BW #{lid} · {title}"[:200], "pipeline": "default",
-            "dealstage": DEAL_STAGE.get(stage, "qualifiedtobuy"), "hs_priority": priority(score),
+            "dealstage": result["dealstage"] if result else DEAL_STAGE.get(stage, "qualifiedtobuy"), "hs_priority": priority(score),
             "description": desc[:5000]}
     budget = _int(facts.get("budget_eur_month"), 0)
     if budget:
@@ -101,9 +103,13 @@ def build(lead_id: int, known: tuple[str | None, dict, dict] | None = None) -> t
     payload = {"lead_id": lid, "contact_id": facts.get("crm_contact_id"), "deal_id": facts.get("crm_deal_id"),
                "contact": contact, "deal": deal, "note": None}
     note_key = f"{stage}|{facts.get('handoff') or ''}|{facts.get('meeting_at') or ''}"
+    if result:
+        note_key += f"|{result['key']}|{result['at']}"
     if note_key != facts.get("crm_note_key"):
         parts = [f"Agent stage: {stage}. Score {score}/100."]
-        if facts.get("meeting_at"):
+        if result:
+            parts.append(f"Call on {facts['meeting_at']}: {result['label']}. {result['note']}".strip())
+        elif facts.get("meeting_at"):
             parts.append(f"Meeting booked via Cal.com: {facts['meeting_at']}.")
         elif facts.get("meeting_cancelled"):
             parts.append(f"Meeting was cancelled in Cal.com: {facts['meeting_cancelled']}.")

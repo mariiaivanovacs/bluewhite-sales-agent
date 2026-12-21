@@ -14,7 +14,7 @@ from sqlalchemy import delete, desc, func, select
 from sqlalchemy import text as sql
 from sqlalchemy.dialects.postgresql import distinct_on
 
-from app import activity, auth, autopilot, control, crm, guards, identity, kb, kb_docs, outbound, scoring, tools
+from app import activity, auth, autopilot, control, crm, deals, guards, identity, kb, kb_docs, outbound, scoring, tools
 from app.auth import panel_request, require_admin, require_manager
 from app.db import session
 from app.llm import BudgetExceeded
@@ -223,9 +223,9 @@ def lead(lead_id: int, req: Request):
             "label": scoring.label(pts), "why": scoring.in_english(why), "channels": channels,
             "stage": stage, "tone": tone, "language": lead.language, "since": lead.created_at.isoformat(),
             "duplicate_of": lead.possible_duplicate_of, "thread": thread, "emails": emails,
-            "paused": lead.paused_at is not None, "demo": bool(lead.demo)}
+            "paused": lead.paused_at is not None, "demo": bool(lead.demo), "call_result": deals.call_result(facts)}
     if guest:  # внутренняя кухня агентства: черновик предложения, CRM, похожие лиды
-        out |= {"proposal": None, "crm": None, "duplicate_of": None, "emails": []}
+        out |= {"proposal": None, "crm": None, "duplicate_of": None, "emails": [], "call_result": None}
     return out
 
 
@@ -295,20 +295,63 @@ def human_reply(lead_id: int, body: HumanReply):
     return {"ok": True, "channel": ch}
 
 
+class PairIn(BaseModel):
+    other: int | None = None   # с кем сравнивали на экране CRM; пусто = лид из пометки
+
+
+def _card(db, lead: Lead) -> dict:
+    facts = {f.key: f.value for f in db.scalars(select(LeadFact).where(LeadFact.lead_id == lead.id))}
+    return {"id": lead.id, "facts": facts, "marked": lead.possible_duplicate_of}
+
+
 @staff.post("/leads/{lead_id}/merge")
-def merge_duplicate(lead_id: int):
-    """Менеджер подтвердил, что это один человек: всё переходит к лиду, на которого указывает пометка."""
+def merge_duplicate(lead_id: int, body: PairIn | None = None):
+    """Менеджер подтвердил, что это один человек: всё переходит к другому лиду. Только для похожих карточек."""
     with session() as db:
         lead = _live(db, lead_id)
-        if not lead.possible_duplicate_of:
+        other = body.other if body and body.other else lead.possible_duplicate_of
+        if not other:
             raise HTTPException(409, "This lead is not marked as a possible duplicate.")
-        return {"id": identity.merge(db, lead.possible_duplicate_of, lead.id, reason="manager").id}
+        keep = _live(db, other)
+        if not deals.same(_card(db, lead), _card(db, keep)):
+            raise HTTPException(409, "These two leads do not look like duplicates.")
+        return {"id": identity.merge(db, keep.id, lead.id, reason="manager").id}
 
 
 @staff.post("/leads/{lead_id}/not-duplicate")
-def not_duplicate(lead_id: int):
+def not_duplicate(lead_id: int, body: PairIn | None = None):
+    """«Это разные клиенты»: запоминаем пару, чтобы пометка не вернулась из-за одинаковой компании."""
     with span("admin", "not_duplicate", lead_id=lead_id), session() as db:
-        _live(db, lead_id).possible_duplicate_of = None
+        lead = _live(db, lead_id)
+        other = body.other if body and body.other else lead.possible_duplicate_of
+        if other:
+            pair = _live(db, other)
+            ids = deals.apart(_card(db, lead)["facts"]) | {pair.id}
+            identity.set_fact(db, lead.id, deals.APART_KEY, ",".join(map(str, sorted(ids))), source="manager")
+            if pair.possible_duplicate_of == lead.id:
+                pair.possible_duplicate_of = None
+            if lead.possible_duplicate_of == pair.id:
+                lead.possible_duplicate_of = None
+    return {"ok": True}
+
+
+class CallResultIn(BaseModel):
+    result: Literal["interested", "no_show", "won", "lost"]
+    note: str = Field(default="", max_length=500)
+
+
+@staff.put("/leads/{lead_id}/call-result")
+def call_result(lead_id: int, body: CallResultIn):
+    """Чем закончился прошедший звонок. Меняет этап сделки в CRM; лиду и модели итог не виден."""
+    with session() as db:
+        lid = _live(db, lead_id).id
+        try:
+            value = deals.pack_result(tools.facts_of(lid), body.result, body.note.strip())
+        except ValueError as e:
+            raise HTTPException(409, str(e)) from e
+        identity.set_fact(db, lid, deals.RESULT_KEY, value, source="manager")
+    with span("audit", "call_result", lead_id=lid, result=body.result):
+        crm.after_turn(lid)
     return {"ok": True}
 
 
@@ -547,7 +590,8 @@ def calendar_week(start: str | None = None):
 # ---------------------------------------------------------------- воронка сделок (вкладка CRM)
 
 PIPE = [("not_sent", "Not in CRM yet"), ("qualifiedtobuy", "Qualified to buy"),
-        ("appointmentscheduled", "Appointment scheduled"), ("failed", "Sync failed")]
+        ("appointmentscheduled", "Appointment scheduled"), ("closedwon", "Won"), ("closedlost", "Lost"),
+        ("failed", "Sync failed")]
 
 
 @staff.get("/crm")
@@ -555,6 +599,7 @@ def crm_pipeline():
     """Сделки так, как они уходят в HubSpot: этап сделки, сумма, приоритет; кто не попал и почему."""
     cols = {k: [] for k, _ in PIPE}
     kept_out: dict[str, int] = {}
+    cards = []
     with session() as db:
         rows = db.scalars(select(Lead).where(Lead.status == "active").order_by(desc(Lead.id))
                           .limit(LIST_LIMIT)).all()
@@ -572,18 +617,28 @@ def crm_pipeline():
                else deal["dealstage"])
         changed = st["status"] == "ok" and crm._fingerprint(payload) != facts.get("crm_fingerprint")
         cols.setdefault(col, []).append({
-            "lead_id": lid, "dealname": deal["dealname"], "amount": deal.get("amount"),
+            "lead_id": lid, "dealname": deal["dealname"],
+            "who": facts.get("company") or row.name or facts.get("name") or f"Visitor #{lid}",
+            "person": row.name or facts.get("name"), "since": row.created_at.isoformat(),
+            "channels": sorted(channels_by[lid]), "call_result": deals.call_result(facts), "amount": deal.get("amount"),
             "priority": deal["hs_priority"], "dealstage": deal["dealstage"], "score": int(facts.get("score") or 0),
             "contact": payload["contact"], "deal_id": st["deal_id"], "deal_url": st["deal_url"],
             "synced_at": st["synced_at"], "error": st["error"], "pending_changes": changed,
             "meeting": _meeting(facts)})
+        if deal["dealstage"] not in deals.CLOSED:   # вернувшийся клиент не дубль своей закрытой сделки
+            cards.append({"id": lid, "facts": facts, "marked": row.possible_duplicate_of})
+    dups = deals.duplicates(cards)
+    in_sum = [d for k in ("qualifiedtobuy", "appointmentscheduled") for d in cols[k]]
+    once = deals.counted_once({d["lead_id"]: int(d["amount"] or 0) for d in in_sum}, dups)
+    for d in (d for v in cols.values() for d in v):
+        d["duplicates"], d["counted"] = dups.get(d["lead_id"], []), d["lead_id"] in once
     for v in cols.values():
         v.sort(key=lambda d: -d["score"])
-    total = sum(int(d["amount"] or 0) for k in ("qualifiedtobuy", "appointmentscheduled") for d in cols[k])
+    total = sum(int(d["amount"] or 0) for d in in_sum if d["counted"])
     return {"columns": [{"key": k, "title": t, "deals": cols[k]} for k, t in PIPE],
             "kept_out": kept_out, "mode": get_settings().crm_mode,
             "demo": not get_settings().hubspot_portal_id, "min_score": get_settings().crm_min_score,
-            "pipeline_eur_month": total}
+            "pipeline_eur_month": total, "pipeline_deals": len(once), "pipeline_repeats": len(in_sum) - len(once)}
 
 
 # ---------------------------------------------------------------- автономный режим (docs/autopilot.md)

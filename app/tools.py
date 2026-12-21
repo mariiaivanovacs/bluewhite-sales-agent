@@ -65,7 +65,9 @@ def lead_get(lead_id: int) -> dict:
     with session() as db:
         lead = identity._active(db, lead_id)
         n = db.scalar(select(func.count()).select_from(Message).where(Message.lead_id == lead.id))
-        return {"lead_id": lead.id, "name": lead.name, "facts": facts_of(lead.id),
+        return {"lead_id": lead.id, "name": lead.name,
+                # crm_*: ошибки синхронизации, итог звонка, заметки менеджера. Модели, которая пишет лиду, их не показываем
+                "facts": {k: v for k, v in facts_of(lead.id).items() if not k.startswith("crm_")},
                 "channels": identity.channels_of(db, lead.id), "messages": n,
                 "possible_duplicate_of": lead.possible_duplicate_of}
 
