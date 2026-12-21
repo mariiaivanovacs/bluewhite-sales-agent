@@ -189,6 +189,9 @@ def offer(lead_id: int, day: str | None = None, lang: str | None = None, now: da
             slots.append({"id": known[s], "start": s.isoformat()})
         keep = old + [s for s in slots if s["id"] not in {o["id"] for o in old}]
         identity.set_fact(db, lid, "offered_slots", json.dumps(keep[-12:]), source="meetings")
+        want = json.loads(facts.get("wanted_slot") or "{}")
+        if slots and want and want["start"] not in {s["start"] for s in slots}:  # спросил другое время: прежний выбор снят
+            identity.set_fact(db, lid, "wanted_slot", "", source="meetings")
     if not slots:
         return {"slots": [], "next": "No free time in the next week. Say a manager will suggest a time and call "
                                      "handoff_to_manager."}
@@ -224,9 +227,11 @@ def book(lead_id: int, slot_id: str, lang: str | None = None, now: datetime | No
             raise MeetingDenied("pick one of the slot ids from the last calendar_free_slots result; if they want "
                                 "another time, call calendar_free_slots for that day first")
         emails = identity.channels_of(db, lid).get("email") or []
-        if not emails:
-            raise MeetingDenied("need_verified_email: ask for their email and call email_request_code; when they "
-                                f"type the code, call calendar_book again with slot_id {slot['id']}")
+        if not emails:  # запоминаем выбор: после кода бронь сделает after_email(), без модели (случай 8)
+            identity.set_fact(db, lid, "wanted_slot", json.dumps(slot | {"at": now.isoformat()}), source="meetings")
+            db.commit()
+            raise MeetingDenied("need_verified_email: the time is remembered. Ask for their email and call "
+                                "email_request_code; when they type the code, the call is booked automatically")
         lead = db.get(Lead, lid)
         name = (lead.name or facts.get("name") or facts.get("company") or "Guest")[:100]
         start = datetime.fromisoformat(slot["start"])
@@ -248,6 +253,7 @@ def book(lead_id: int, slot_id: str, lang: str | None = None, now: datetime | No
         if not taken:
             for k, v in (("meeting_at", start.isoformat()), ("meeting_uid", out.get("uid") or ""),
                          ("meeting_url", out.get("meeting_url") or ""), ("offered_slots", "[]"),
+                         ("wanted_slot", ""),
                          ("stage", "booked")):
                 identity.set_fact(db, lid, k, v, source="meetings")
     if taken:
@@ -263,3 +269,77 @@ def book(lead_id: int, slot_id: str, lang: str | None = None, now: datetime | No
             "meeting_url": out.get("meeting_url"),
             "next": "Confirm the time as labelled and say the invitation with the video link was sent to their "
                     "email. Do not suggest another call."}
+
+
+WANT_TTL = timedelta(hours=2)  # код живёт 15 минут, но его могли запросить ещё раз
+
+_AFTER = {
+    "booked": {"ru": "Почта подтверждена, звонок назначен: {when}. Приглашение со ссылкой на видеовстречу отправлено на {to}.",
+               "en": "Your email is confirmed and the call is booked: {when}. The invitation with the video link was sent to {to}.",
+               "lv": "E-pasts ir apstiprināts, zvans ir ieplānots: {when}. Ielūgums ar videotikšanās saiti nosūtīts uz {to}."},
+    "already": {"ru": "Почта подтверждена. У вас уже назначен звонок: {when}. Нового не бронирую. Перенести его можно по "
+                      "ссылке из приглашения или через менеджера здесь.",
+                "en": "Your email is confirmed. You already have a call booked: {when}, so no second one was made. To move "
+                      "it, use the link in the invitation or ask for a manager here.",
+                "lv": "E-pasts ir apstiprināts. Jums jau ir ieplānots zvans: {when}, tāpēc otrs netika izveidots. Pārcelt to var "
+                      "ar saiti ielūgumā vai ar menedžera palīdzību šeit."},
+    "taken": {"ru": "Почта подтверждена, но это время только что заняли. Какое другое вам подходит?",
+              "en": "Your email is confirmed, but that time was just taken. Which other time suits you?",
+              "lv": "E-pasts ir apstiprināts, bet šis laiks tikko tika aizņemts. Kurš cits laiks Jums der?"},
+    "pick": {"ru": "Почта подтверждена. Осталось выбрать время звонка: какое вам подходит?",
+             "en": "Your email is confirmed. One step left: which time suits you for the call?",
+             "lv": "E-pasts ir apstiprināts. Atliek izvēlēties zvana laiku: kurš Jums der?"},
+    "manual": {"ru": "Почта подтверждена. Звонок пока не назначен: время подтвердит менеджер в этом разговоре.",
+               "en": "Your email is confirmed. The call is not booked yet: a manager will confirm the time in this conversation.",
+               "lv": "E-pasts ir apstiprināts. Zvans vēl nav ieplānots: laiku apstiprinās menedžeris šajā sarunā."},
+}
+
+
+def after_email(lead_id: int, lang: str, channel: str = "web", held: bool = False, now: datetime | None = None) -> dict | None:
+    """Почту подтвердили: если человек ждал звонок, бронируем выбранное время и честно говорим, что вышло.
+    held: разговор ведёт менеджер, поэтому сами не бронируем. None = про звонок речи не было."""
+    now = now or datetime.now(UTC)
+    lang = _lang({}, lang)
+    with session() as db:
+        lid = identity._active(db, lead_id).id
+        facts = _facts(db, lid)
+        fresh_offer = db.query(LeadFact).filter(LeadFact.lead_id == lid, LeadFact.key == "offered_slots",
+                                                LeadFact.updated_at > now - WANT_TTL).count()
+    want = json.loads(facts.get("wanted_slot") or "{}")
+    if want and datetime.fromisoformat(want["at"]) < now - WANT_TTL:
+        want = {}
+
+    def answer(kind: str, slots: list[dict] = (), meeting: dict | None = None, **kw) -> dict:
+        text = _AFTER[kind][lang].format(**kw)
+        if slots and channel != "web":  # в виджете время показывают кнопки, в остальных каналах нужен список
+            text += "\n" + "\n".join(f"- {s['label']}" for s in slots)
+        return {"text": text, "slots": list(slots), "meeting": meeting}
+
+    if (at := booked(facts, now)) is not None:
+        when = label(at, lead_tz(facts)[0], lang)
+        return answer("already", when=when, meeting={"label": when, "url": facts.get("meeting_url") or None})
+    if not want:
+        slots = [{"id": s["slot_id"], "label": s["label"]} for s in offered_labels(facts, lang, now)[-MAX_SLOTS:]]
+        return answer("pick", slots) if slots and fresh_offer and not held else None
+    if held:
+        integrations.notify_manager(f"Лид #{lid} подтвердил почту и ждёт звонок: "
+                                    f"{label(datetime.fromisoformat(want['start']), get_settings().meeting_tz, 'ru')}. "
+                                    "Агент на паузе, назначьте встречу сами.", lid)
+        return answer("manual")
+    try:
+        try:
+            out = book(lid, want["id"], lang=lang, now=now)
+        except MeetingDenied:             # пока вводили код, время прошло или список сменился
+            out = {"booked": False, **offer(lid, lang=lang, now=now)}
+    except MeetingDenied:
+        return None
+    except Exception as e:
+        log.exception("booking after the code failed for lead %s", lid)
+        integrations.notify_manager(f"Календарь недоступен для лида #{lid}: {str(e)[:150]}. Подтвердите вручную: "
+                                    f"{label(datetime.fromisoformat(want['start']), get_settings().meeting_tz, 'ru')}.", lid)
+        return answer("manual")
+    if out.get("booked"):
+        return answer("booked", when=out["label"], to=out.get("invitation_sent_to", ""),
+                      meeting={"label": out["label"], "url": out.get("meeting_url")})
+    slots = [{"id": s["id"], "label": s["label"]} for s in out.get("slots") or []]
+    return answer("taken" if slots else "manual", slots)

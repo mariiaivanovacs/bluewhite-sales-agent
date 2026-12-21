@@ -307,3 +307,101 @@ def test_nothing_in_that_part_of_day_offers_nearest_and_says_so(monkeypatch):
 def test_unreadable_part_of_day_is_ignored(monkeypatch):
     got, _ = _hours(monkeypatch, [at(22, 9), at(22, 15)], day="2026-12-22", after="lunch")
     assert got == ["09:00", "15:00"]
+
+
+# ---------------------------------------------------------------- случай 8: выбрал время -> почта -> код -> встреча есть
+
+CODE_SID = "sess-meet-code-000001"
+
+
+def chose(slot="1", ext=CODE_SID, book_first=True, **f):
+    """Лид выбрал время, бот попросил почту и отправил код. Возвращает (лид, код)."""
+    lid = lead(ext=ext, **f)
+    meetings.offer(lid, lang="ru")
+    if book_first:
+        with pytest.raises(tools.ToolDenied, match="need_verified_email"):
+            tools.calendar_book(lid, slot)
+    tools.email_request_code(lid, "ceo@pumps.example")
+    return lid, integrations.get("mailer").calls[-1][1]["subject"].split(": ")[1]
+
+
+def test_code_books_the_chosen_time_without_the_model(_cal):
+    lid, code = chose("2")
+    start = json.loads(facts(lid)["offered_slots"])[1]["start"]
+    r, _ = run(code, [], ext=CODE_SID)
+    f = facts(lid)
+    assert f["meeting_at"] == start and f["stage"] == "booked" and len(_cal.bookings) == 1
+    assert "звонок назначен" in r.text and r.meeting["label"] in r.text and "ce***@pumps.example" in r.text
+    assert not f["wanted_slot"] and f["offered_slots"] == "[]"
+
+
+def test_wrong_code_does_not_book(_cal):
+    _lid, code = chose()
+    run("000000" if code != "000000" else "111111", [], ext=CODE_SID)
+    assert not _cal.bookings
+    run(code, [], ext=CODE_SID)
+    assert len(_cal.bookings) == 1
+
+
+def test_code_when_the_time_was_taken_offers_new_times(_cal):
+    lid, code = chose()
+    _cal.taken.add(json.loads(facts(lid)["offered_slots"])[0]["start"])
+    r, _ = run(code, [], ext=CODE_SID)
+    assert not _cal.bookings and len(r.slots) == 3 and "заняли" in r.text and r.meeting is None
+
+
+def test_code_when_calendar_is_down_is_honest_and_calls_the_manager(_cal):
+    _lid, code = chose()
+    _cal.fail_next = 1
+    r, _ = run(code, [], ext=CODE_SID)
+    assert "пока не назначен" in r.text and r.route == "template:code_ok"
+    assert any("Подтвердите вручную" in c[1]["text"] for c in integrations.get("messenger").calls)
+
+
+def test_code_without_a_choice_asks_for_the_time(_cal):
+    _lid, code = chose(book_first=False)
+    r, _ = run(code, [], ext=CODE_SID)
+    assert not _cal.bookings and len(r.slots) == 3 and "выбрать время" in r.text
+
+
+def test_code_while_a_manager_leads_does_not_book(_cal):
+    lid, code = chose()
+    with session() as db:
+        identity._active(db, lid).paused_at = datetime.now(UTC)
+    r, _ = run(code, [], ext=CODE_SID)
+    assert not _cal.bookings and "подтвердит менеджер" in r.text
+
+
+def test_code_when_this_email_already_has_a_meeting(_cal):
+    old = lead(ext="sess-meet-old-0000001", email="ceo@pumps.example")
+    meetings.offer(old)
+    meetings.book(old, "1")
+    lid, code = chose("2")
+    r, _ = run(code, [], ext=CODE_SID)                       # разговоры склеились, встреча пришла со старым
+    assert len(_cal.bookings) == 1 and "уже назначен" in r.text and r.meeting["label"] in r.text
+    assert facts(lid)["meeting_at"]
+
+
+def test_choice_is_dropped_when_old_or_when_they_ask_another_day(_cal):
+    lid, _ = chose()
+    assert meetings.after_email(lid, "ru", now=datetime.now(UTC) + timedelta(hours=3)) is None
+    day = (datetime.now(UTC) + timedelta(days=9)).date()
+    while day.weekday() > 4:
+        day += timedelta(days=1)
+    meetings.offer(lid, day=day.isoformat())
+    assert not facts(lid)["wanted_slot"]
+
+
+@pytest.mark.parametrize("lang,word", [("en", "call is booked"), ("lv", "zvans ir ieplānots")])
+def test_other_languages_and_telegram_list(_cal, lang, word):
+    lid, _ = chose()
+    with session() as db:
+        identity._link_proven(db, identity._active(db, lid), "email", "ceo@pumps.example", reason="test")
+    _cal.taken.add(json.loads(facts(lid)["offered_slots"])[0]["start"])
+    out = meetings.after_email(lid, lang, channel="telegram")
+    assert out["text"].count("\n- ") == 3                   # в Telegram кнопок нет: время списком
+    meetings.offer(lid)
+    with session() as db:
+        s = json.loads(facts(lid)["offered_slots"])[-1]
+        identity.set_fact(db, lid, "wanted_slot", json.dumps(s | {"at": datetime.now(UTC).isoformat()}))
+    assert word in meetings.after_email(lid, lang)["text"]

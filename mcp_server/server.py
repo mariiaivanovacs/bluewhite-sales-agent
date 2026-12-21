@@ -121,7 +121,8 @@ def build_server(p: Principal) -> MCPServer:
 
         @srv.tool(description="Send a 6-digit verification code to the email the person gave, so the conversation "
                               "can continue by email. Use only when they share an email or ask for something by "
-                              "email. They then type the code in this chat.")
+                              "email. They then type the code in this chat. If they also picked a call "
+                              "time, call calendar_book with its slot_id BEFORE this, so the time is remembered.")
         def email_request_code(email: str) -> dict:
             return call("email_request_code", tools.email_request_code, target(None), email=email[:255])
 

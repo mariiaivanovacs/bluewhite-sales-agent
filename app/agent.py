@@ -133,6 +133,9 @@ def _context_note(channel: str, lang: str, facts: dict, plan: stages.Plan | None
     elif offered := meetings.offered_labels(facts, lang):
         stage += ("\noffered_call_slots (times you already showed; if they pick one, call calendar_book with its "
                   f"slot_id): {json.dumps(offered, ensure_ascii=False)}")
+        if want := json.loads(facts.get("wanted_slot") or "{}"):
+            stage += (f"\ncall_waits_for_email: they chose slot {want['id']}; it is NOT booked yet. Once they confirm "
+                      "their email with the code it is booked automatically. Never say it is booked.")
     from app import proposals
     if lead_id and (ps := proposals.status_for_agent(lead_id)):
         stage += f"\nproposal_status: {ps}"
@@ -323,7 +326,7 @@ def _handle(channel: str, external_id: str, text: str, ip: str | None, llm: LLM 
             with span("guard", "sensitive_input", lead_id=lead_id, channel=channel, kinds=sensitive) as g:
                 g.status = "blocked"
 
-        r = _code_turn(lead_id, text, lang) or _on_hold(lead_id, text, lang)
+        r = _code_turn(lead_id, text, lang, channel) or _on_hold(lead_id, text, lang)
         if r is None:
             r = _decide(lead_id, channel, text, lang, llm or LLM())
             if _held_since(lead_id):  # паузу нажали, пока агент думал: его ответ уже не нужен
@@ -388,7 +391,7 @@ def _on_hold(lead_id: int, text: str, lang: str, counted: bool = False) -> Reply
 CODE_RE = re.compile(r"^\s*(?:код|code)?[\s:]*(\d{3})[\s-]?(\d{3})\s*\.?\s*$", re.IGNORECASE)
 
 
-def _code_turn(lead_id: int, text: str, lang: str) -> Reply | None:
+def _code_turn(lead_id: int, text: str, lang: str, channel: str = "web") -> Reply | None:
     """6 цифр в чате при ожидающем коде проверяем сами, без модели: это вопрос доступа, а не разговора."""
     m = CODE_RE.match(text)
     if not m:
@@ -406,8 +409,10 @@ def _code_turn(lead_id: int, text: str, lang: str) -> Reply | None:
         except identity.IdentityError as e:
             name = {"code_wrong": "code_wrong", "code_locked": "code_locked"}.get(e.reason, "code_missing")
     text = guards.template(name, lang)
+    r = Reply(text, lead_id, lang, f"template:{name}", [name])
     if name == "code_ok":
-        from app import proposals
+        from app import meetings, proposals
+        call = meetings.after_email(lead_id, lang, channel, held=bool(_held_since(lead_id)))
         if (proposals.status_for_agent(lead_id) or "").startswith("drafted"):  # предложение ждало почту
             text = ("E-pasts ir apstiprināts. Menedžeris pārbauda Jūsu piedāvājumu un nosūtīs to uz šo adresi. "
                     "Vai vēlaties ko precizēt, kamēr tas top?" if lang == "lv" else
@@ -415,7 +420,14 @@ def _code_turn(lead_id: int, text: str, lang: str) -> Reply | None:
                     "Anything you would like to add before it goes out?" if lang == "en" else
                     "Почта подтверждена. Менеджер проверяет ваше предложение и пришлёт его на этот адрес. "
                     "Хотите что-то уточнить, пока оно готовится?")
-    return Reply(text, lead_id, lang, f"template:{name}", [name])
+            r.text = text
+            if call:                      # ждали и звонок, и предложение: говорим про оба
+                call["text"] += {"lv": "\n\nPiedāvājumu pārbauda menedžeris un nosūtīs uz to pašu adresi.",
+                                 "en": "\n\nA manager is checking your proposal and will send it to the same address.",
+                                 }.get(lang, "\n\nПредложение проверяет менеджер и пришлёт на этот же адрес.")
+        if call:
+            r.text, r.slots, r.meeting = call["text"], call["slots"], call["meeting"]
+    return r
 
 
 def _decide(lead_id: int, channel: str, text: str, lang: str, llm: LLM) -> Reply:
