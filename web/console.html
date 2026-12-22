@@ -408,6 +408,79 @@
   .kb-form label { flex: 1; min-width: 0; }
   .kb-gap label { display: block; margin-top: 10px; font-size: 12.5px; color: var(--bw-muted); } .kb-gap textarea { width: 100%; margin-top: 4px; }
   .kb-form .bw-btn { flex: none; }
+  /* База знаний: таблица источников, читалка, окно добавления */
+  .kb-head h1 { font-size: 22px; letter-spacing: -0.03em; color: var(--bw-navy-900); margin: 0 0 2px; }
+  .kb-head p { margin: 0; max-width: 720px; }
+  #view-kb > .result:empty { display: none; }
+  .kb-lay { display: grid; grid-template-columns: minmax(0, 1fr) minmax(340px, 400px); gap: var(--bw-s4); align-items: start; }
+  .kb-side { display: grid; gap: var(--bw-s4); min-width: 0; }
+  .kb-tools { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; padding: 12px 20px; border-bottom: 1px solid #E3EDF5; }
+  .kb-search { position: relative; flex: 1 1 220px; }
+  .kb-search .i { position: absolute; left: 12px; top: 50%; width: 16px; height: 16px; transform: translateY(-50%); color: var(--bw-muted); pointer-events: none; }
+  .kb-search input { width: 100%; padding-left: 36px; }
+  .seg i { font-style: normal; color: var(--bw-muted); margin-left: 4px; }
+  #kb-f { flex-wrap: wrap; } #kb-f button { white-space: nowrap; }
+  table.kbt { width: 100%; border-collapse: collapse; font-size: 13.5px; }
+  .kbt th { text-align: left; font-size: 11px; font-weight: 600; letter-spacing: .1em; text-transform: uppercase; color: var(--bw-muted); padding: 10px 12px; border-bottom: 1px solid #E3EDF5; white-space: nowrap; }
+  .kbt td { padding: 10px 12px; border-bottom: 1px solid #EEF3F7; vertical-align: middle; }
+  .kbt th:first-child, .kbt td:first-child { padding-left: 20px; }
+  .kbt th:last-child, .kbt td:last-child { padding-right: 14px; text-align: right; width: 1%; }
+  .kbt tbody tr { cursor: pointer; }
+  .kbt tbody tr:hover td { background: #F7FBFE; }
+  .kbt tbody tr[aria-selected="true"] td { background: var(--bw-blue-50); }
+  .kbt tbody tr:focus-visible { outline: 2px solid var(--bw-blue-700); outline-offset: -2px; }
+  .kbt .num { white-space: nowrap; color: #3E5A72; font-variant-numeric: tabular-nums; }
+  .kbt .nm { display: flex; gap: 12px; align-items: center; min-width: 0; }
+  .kbt .nm b { display: block; font-weight: 600; color: var(--bw-navy-900); overflow-wrap: anywhere; }
+  .kbt .nm div > span { display: block; font-size: 12px; color: var(--bw-muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 340px; }
+  .kbt .del { color: var(--bw-muted); }
+  .kbt .del:hover { background: var(--bw-danger-bg); color: var(--bw-danger); }
+  .fmt { display: inline-grid; place-items: center; width: 38px; height: 34px; flex: none; border-radius: 9px; font: 700 9.5px/1 var(--bw-font); letter-spacing: .02em; background: #EEF1F5; color: #3B4A5A; }
+  .fmt--docx, .fmt--doc, .fmt--odt, .fmt--rtf { background: #E7F0FE; color: #1D4F9E; }
+  .fmt--pdf { background: #FDECEA; color: #A3271B; }
+  .fmt--xlsx, .fmt--ods, .fmt--csv, .fmt--tsv { background: #E5F4EA; color: #17683F; }
+  .fmt--pptx, .fmt--odp { background: #FFF0E0; color: #9A4A00; }
+  .fmt--web, .fmt--html, .fmt--link { background: var(--bw-blue-50); color: var(--bw-blue-700); }
+  .kb-read { display: flex; flex-direction: column; max-height: calc(100vh - 170px); }
+  .kb-read .panel-h { align-items: flex-start; }
+  .kb-read .panel-h h2 { font-size: 17px; overflow-wrap: anywhere; }
+  .kb-read .panel-h .muted { margin-top: 2px; overflow-wrap: anywhere; }
+  .kb-chips { display: flex; gap: 6px; flex-wrap: wrap; padding: 12px 20px 0; }
+  .kb-doc { padding: 12px 20px 16px; overflow: auto; flex: 1; font-size: 13.5px; line-height: 1.6; color: var(--bw-navy-900); }
+  .kb-doc h3 { font-size: 14.5px; margin: 16px 0 4px; letter-spacing: -0.01em; }
+  .kb-doc h3:first-child { margin-top: 4px; }
+  .kb-doc p { margin: 0 0 6px; overflow-wrap: anywhere; }
+  .kb-rf { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; padding: 12px 20px; border-top: 1px solid #E3EDF5; }
+  .kb-rf .rm { margin-left: auto; color: var(--bw-danger); }
+  .kb-rf .rm:hover { background: var(--bw-danger-bg); }
+  .kb-pad { padding: 16px 20px; }
+  #kb-try label, #kb-url label { display: grid; gap: 4px; font-size: 12.5px; color: var(--bw-muted); }
+  #kb-try input, #kb-url input { width: 100%; }
+  .kb-gl { list-style: none; margin: 0; padding: 0; }
+  .kb-gl li { padding: 14px 20px; border-top: 1px solid #EEF3F7; display: grid; gap: 8px; }
+  .kb-gl li:first-child { border-top: 0; }
+  .kb-gl blockquote { margin: 0; font-weight: 600; font-size: 14px; color: var(--bw-navy-900); overflow-wrap: anywhere; }
+  .kb-gl textarea { width: 100%; }
+  .kb-gl .acts { display: flex; gap: 8px; justify-content: flex-end; flex-wrap: wrap; }
+  #kb-dlg .drop { margin: 14px 0 0; padding: 22px 18px; }
+  .kb-or { display: flex; align-items: center; gap: 12px; margin: 14px 0; font-size: 12.5px; color: var(--bw-muted); }
+  .kb-or::before, .kb-or::after { content: ""; flex: 1; height: 1px; background: #E3EDF5; }
+  #kb-dlg .result:empty { display: none; }
+  #kb-dlg .result { margin: 12px 0 0; }
+  @media (max-width: 1100px) { .kb-lay { grid-template-columns: minmax(0, 1fr); } .kb-read { max-height: none; } }
+  @media (max-width: 860px) {
+    .kb-tools { padding: 12px 14px; }
+    .kbt thead { display: none; }
+    .kbt, .kbt tbody { display: block; }
+    .kbt tbody tr { display: grid; grid-template-columns: minmax(0, 1fr) auto; border-bottom: 1px solid #EEF3F7; }
+    .kbt td { border-bottom: 0; }
+    .kbt td:first-child { padding: 12px 0 4px 14px; }
+    .kbt td.kst { grid-column: 1; padding: 0 0 12px 64px; display: flex; gap: 6px; flex-wrap: wrap; align-items: center; }
+    .kbt td.hs { display: none; }
+    .kbt td:last-child { grid-column: 2; grid-row: 1 / span 2; align-self: center; padding: 0 8px; }
+    .kbt .nm div > span { max-width: 210px; }
+    .kb-rf .rm { margin-left: 0; }
+  }
   @media (max-width: 1100px) { .cal-wrap { grid-template-columns: minmax(0, 1fr); } }
   @media (max-width: 1100px) { #view-kb .layout, #view-mail .layout { grid-template-columns: minmax(0, 1fr); } #view-mail { overflow-y: auto; } #view-mail .layout { flex: none; } #view-mail .mlist { max-height: 420px; } }
   /* Details column floats over the conversation when there is no room for three columns */
@@ -452,6 +525,8 @@
   <symbol id="i-moon" viewBox="0 0 24 24"><path d="M21 12.8A9 9 0 1 1 11.2 3 7 7 0 0 0 21 12.8z"/></symbol>
   <symbol id="i-chev" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="m4 6.25 4 4 4-4"/></symbol><symbol id="i-warn" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4 2.8 20h18.4zM12 10v4M12 17v.2"/></symbol><symbol id="i-copy" viewBox="0 0 24 24"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15H4V5a1 1 0 0 1 1-1h10v1"/></symbol>
   <symbol id="i-check" viewBox="0 0 24 24"><path d="m5 12 5 5L20 7"/></symbol>
+  <symbol id="i-trash" viewBox="0 0 24 24"><path d="M4 7h16M9 7V4.5h6V7M6.5 7l1 13h9l1-13M10 11v6M14 11v6"/></symbol>
+  <symbol id="i-search" viewBox="0 0 24 24"><circle cx="10.5" cy="10.5" r="6.5"/><path d="m15.5 15.5 5 5"/></symbol>
 </svg>
 <header class="topbar">
   <a class="bw-logo" href="/console"><img src="/static/assets/bw-logo.png" alt="Blue White Agency"></a>
@@ -564,22 +639,19 @@
   </div>
   <!-- KNOWLEDGE BASE -->
   <div class="view" id="view-kb" hidden>
-    <p class="note" style="margin:0 0 14px">The agent answers from these documents and may quote them to leads, so add only what a client can read. It does not see prices from a new document until you confirm them.</p>
-    <div class="layout">
+    <div class="kb-head"><h1>What the agent knows</h1><p class="muted">The agent answers from these sources and may quote them to clients, so add only what you would send a client. Prices from a new file stay hidden until you confirm them.</p></div>
+    <p class="result" id="kb-msg" role="status"></p>
+    <div class="kb-lay">
       <section class="panel" aria-labelledby="kb-h">
-        <div class="panel-h"><h2 id="kb-h">Documents</h2><span class="muted" id="kb-site"></span></div>
+        <div class="panel-h"><h2 id="kb-h">Sources <span class="muted" id="kb-n"></span></h2><button class="bw-btn bw-btn--solid bw-btn--sm" id="kb-add" type="button" aria-haspopup="dialog">+ Add</button></div>
+        <div class="kb-tools"><div class="kb-search"><svg class="i" aria-hidden="true"><use href="#i-search"/></svg><input type="search" class="field" id="kb-q" placeholder="Find a source" aria-label="Find a source"></div><span class="seg" id="kb-f" role="group" aria-label="Show"></span></div>
         <div id="kb-body"><div class="skel" aria-hidden="true"><div></div><div></div><div></div></div></div>
       </section>
-      <div style="display:grid;gap:18px">
-        <section class="panel" aria-labelledby="kb-add-h"><div class="panel-h"><h2 id="kb-add-h">Add knowledge</h2></div>
-          <div class="compose" style="border-top:0">
-            <div class="drop" id="kb-drop"><input type="file" id="kb-file" accept=".pdf,.docx,.xlsx,.pptx,.odt,.ods,.odp,.rtf,.csv,.tsv,.html,.htm,.md,.txt"><label for="kb-file" class="bw-btn bw-btn--outline bw-btn--sm">Choose a file</label><div class="muted">or drop it here, up to 10 MB<br>PDF, Word, Excel, PowerPoint, OpenDocument, RTF, CSV, HTML, MD, TXT</div></div>
-            <form class="kb-form" id="kb-url"><label>Or a link to a public page<input type="url" name="url" required maxlength="500" placeholder="https://…"></label><button class="bw-btn bw-btn--solid bw-btn--sm" type="submit">Add</button></form>
-            <p class="result" id="kb-msg" role="status" style="margin:0"></p>
-          </div></section>
-        <section class="panel" aria-labelledby="gap-h"><div class="panel-h"><h2 id="gap-h">Questions without an answer</h2></div><div id="kb-gaps"></div></section>
-        <section class="panel" aria-labelledby="kb-try-h"><div class="panel-h"><h2 id="kb-try-h">Check what the agent finds</h2></div>
-          <div class="compose" style="border-top:0"><form class="kb-form" id="kb-try"><label>A client's question<input type="search" name="q" required minlength="2" maxlength="300" placeholder="e.g. How long does an SEO audit take?"></label><button class="bw-btn bw-btn--outline bw-btn--sm" type="submit">Check</button></form><div id="kb-hits" aria-live="polite"></div></div></section>
+      <div class="kb-side">
+        <section class="panel kb-read" id="kb-read" aria-labelledby="kb-r-h" aria-live="polite"><div class="panel-h"><h2 id="kb-r-h">Read a source</h2></div><div class="center">Choose a source on the left to see the text the agent reads.</div></section>
+        <section class="panel" aria-labelledby="kb-try-h"><div class="panel-h"><h2 id="kb-try-h">Test a question</h2></div>
+          <div class="kb-pad"><form class="kb-form" id="kb-try"><label>A client's question<input type="search" class="field" name="q" required minlength="2" maxlength="300" placeholder="e.g. How long does an SEO audit take?"></label><button class="bw-btn bw-btn--outline bw-btn--sm" type="submit">Check</button></form><div id="kb-hits" aria-live="polite"></div></div></section>
+        <section class="panel" aria-labelledby="gap-h"><div class="panel-h"><h2 id="gap-h">Clients asked, no answer found</h2><span class="bw-chip bw-chip--warn" id="kb-gn" hidden></span></div><div id="kb-gaps"></div></section>
       </div>
     </div>
   </div>
@@ -587,6 +659,12 @@
 <footer class="foot"><span class="demo-note">Demo by Maria Ivanova, not an official Blue White product</span><a href="/how" target="_blank" rel="noopener" style="font-size:12px;margin-right:auto">How it works ↗</a><span class="live" id="live" role="status"><i></i><span>Connecting…</span></span></footer>
 
 
+<dialog class="dlg dlg--wide" id="kb-dlg" aria-labelledby="kb-dlg-h"><h2 id="kb-dlg-h">Add a source</h2><p class="muted">The agent may quote it to clients. Prices stay hidden until you confirm them.</p>
+  <div class="drop" id="kb-drop"><input type="file" id="kb-file" accept=".pdf,.docx,.xlsx,.pptx,.odt,.ods,.odp,.rtf,.csv,.tsv,.html,.htm,.md,.txt"><label for="kb-file" class="bw-btn bw-btn--outline bw-btn--sm">Choose a file</label><div class="muted">or drop it here, up to 10 MB<br>PDF, Word, Excel, PowerPoint, OpenDocument, RTF, CSV, HTML, MD, TXT</div></div>
+  <div class="kb-or">or</div>
+  <form class="kb-form" id="kb-url"><label>A public page<input type="url" class="field" name="url" required maxlength="500" placeholder="https://…"></label><button class="bw-btn bw-btn--solid bw-btn--sm" type="submit">Add page</button></form>
+  <p class="result" id="kb-dmsg" role="status"></p>
+  <div class="end"><button type="button" class="bw-btn bw-btn--ghost bw-btn--sm" data-close>Close</button></div></dialog>
 <dialog class="dlg" id="ask" aria-labelledby="ask-h"><h2 id="ask-h"></h2><p id="ask-p"></p><div class="end"><button type="button" class="bw-btn bw-btn--ghost bw-btn--sm" value="no">Cancel</button><button type="button" class="bw-btn bw-btn--solid bw-btn--sm" value="yes"></button></div></dialog>
 <dialog class="dlg" id="form" style="width:min(520px,calc(100vw - 32px))" aria-labelledby="form-h"></dialog>
 <dialog class="dlg dlg--wide" id="cmp" aria-labelledby="cmp-h"></dialog>
@@ -1461,64 +1539,148 @@
   function loadGaps() {
     return get(API + "/kb/gaps").then(function (d) {
       if (document.querySelector("#kb-gaps textarea:focus, #kb-gaps form[data-dirty]")) return;  // менеджер пишет ответ: не стираем
-      put("kb-gaps", d.gaps.length ? '<ul class="kbl">' + d.gaps.map(function (g) {
-        return '<li data-key="' + g.key + '"><div class="t"><strong>' + esc(g.topic) + "</strong></div>" + g.asked.slice(-1).map(function (a) { return '<div class="muted">“' + esc(a.text.length > 160 ? a.text.slice(0, 160) + "…" : a.text) + '” · <a href="#lead-' + a.lead_id + '">open lead</a></div>'; }).join("") +
-          '<form class="kb-gap"><label>Your answer<textarea name="answer" class="field" rows="3" minlength="20" maxlength="4000" required placeholder="The agent will use it next time"></textarea></label><div class="acts"><button type="submit" class="bw-btn bw-btn--solid bw-btn--sm">Add to knowledge</button><button type="button" class="bw-btn bw-btn--ghost bw-btn--sm" data-skip>Dismiss</button></div></form></li>';
+      var n = document.getElementById("kb-gn"); n.hidden = !d.gaps.length; n.textContent = d.gaps.length;
+      put("kb-gaps", d.gaps.length ? '<ul class="kb-gl">' + d.gaps.map(function (g) {
+        var a = g.asked[g.asked.length - 1] || {};
+        return '<li data-key="' + g.key + '"><blockquote>“' + esc((a.text || g.topic).length > 200 ? (a.text || g.topic).slice(0, 200) + "…" : (a.text || g.topic)) + '”</blockquote>' +
+          '<div class="muted">' + (a.lead_id ? '<a href="#lead-' + a.lead_id + '">Open the lead</a> · ' + when(a.at) : "") + (g.times > 1 ? " · asked " + g.times + " times" : "") + "</div>" +
+          '<form class="kb-gap"><textarea name="answer" class="field" rows="3" minlength="20" maxlength="4000" required aria-label="Your answer" placeholder="Write the answer once. The agent will use it next time."></textarea><div class="acts"><button type="button" class="bw-btn bw-btn--ghost bw-btn--sm" data-skip>Not for the agent</button><button type="submit" class="bw-btn bw-btn--solid bw-btn--sm">Save answer</button></div></form></li>';
       }).join("") + "</ul>" : '<div class="center">In the last 7 days the agent found something for every question.</div>');
     }, function () { put("kb-gaps", '<div class="center"><span class="err">Could not load the questions.</span></div>'); });
   }
   var gaps = document.getElementById("kb-gaps");
-  gaps.addEventListener("input", function (e) { if (e.target.value.trim()) e.target.form.setAttribute("data-dirty", ""); else e.target.form.removeAttribute("data-dirty"); });
-  function gapDone(li, p, said) { var bs = li.querySelectorAll("button"); bs.forEach(function (b) { b.disabled = true; }); p.then(function () { li.querySelector("form").removeAttribute("data-dirty"); if (document.activeElement) document.activeElement.blur(); toast(said); return loadKb(); }, function (x) { bs.forEach(function (b) { b.disabled = false; }); oops(x); }); }
-  gaps.addEventListener("submit", function (e) { e.preventDefault(); var li = e.target.closest("li"); gapDone(li, api("POST", "/kb/gaps/" + li.dataset.key + "/answer", { answer: e.target.answer.value }), "Added. The agent can use it now."); });
+  gaps.addEventListener("input", function (e) { var f = e.target.closest("form"); if (f) f.setAttribute("data-dirty", ""); });
+  function gapDone(li, p, said) { var bs = li.querySelectorAll("button"); bs.forEach(function (b) { b.disabled = true; }); p.then(function () { li.querySelector("form").removeAttribute("data-dirty"); kbMsg("✓ " + said); loadGaps(); loadKb(); }, function (e) { bs.forEach(function (b) { b.disabled = false; }); kbMsg("✕ " + e.message, true); }); }
+  gaps.addEventListener("submit", function (e) { e.preventDefault(); var li = e.target.closest("li"); gapDone(li, api("POST", "/kb/gaps/" + li.dataset.key + "/answer", { answer: e.target.answer.value }), "Answer saved. The agent can use it now."); });
   gaps.addEventListener("click", function (e) { if (!e.target.hasAttribute("data-skip")) return; var li = e.target.closest("li"); gapDone(li, api("POST", "/kb/gaps/" + li.dataset.key + "/dismiss"), "Dismissed."); });
   function kbMsg(t, bad) { var m = document.getElementById("kb-msg"); m.textContent = t; m.className = "result" + (bad ? " err" : ""); }
+
+  var KB = { docs: [], site: null, sel: null, f: "all", text: {} }, LANGS = { ru: "Russian", en: "English", lv: "Latvian" };
+  function kbFmt(k) { return /^https?:/.test(k.source) ? "link" : (k.format || "txt").toLowerCase(); }
+  function kbNeeds(k) { return k.has_prices && !k.verified; }
+  function kbStatus(k) {
+    return kbNeeds(k) ? '<span class="bw-chip bw-chip--warn">Check prices</span>' : k.has_prices ? '<span class="bw-chip bw-chip--ok">Prices confirmed</span>' : '<span class="bw-chip bw-chip--ok">In use</span>';
+  }
+  function kbShown() {
+    var q = document.getElementById("kb-q").value.trim().toLowerCase();
+    return KB.docs.filter(function (k) {
+      if (KB.f === "needs" && !kbNeeds(k)) return false;
+      if (KB.f !== "all" && KB.f !== "needs" && k.lang !== KB.f) return false;
+      return !q || (k.title + " " + k.source).toLowerCase().indexOf(q) >= 0;
+    });
+  }
+  function kbDraw() {
+    var needs = KB.docs.filter(kbNeeds).length, langs = {};
+    KB.docs.forEach(function (k) { if (LANGS[k.lang]) langs[k.lang] = (langs[k.lang] || 0) + 1; });
+    var opts = [["all", "All", KB.docs.length + 1]].concat(needs ? [["needs", "Needs you", needs]] : []).concat(Object.keys(langs).map(function (l) { return [l, LANGS[l], langs[l]]; }));
+    if (!opts.some(function (o) { return o[0] === KB.f; })) KB.f = "all";
+    document.getElementById("kb-f").innerHTML = opts.map(function (o) { return '<button type="button" data-f="' + o[0] + '" aria-pressed="' + (o[0] === KB.f) + '">' + o[1] + "<i>" + o[2] + "</i></button>"; }).join("");
+    document.getElementById("kb-n").textContent = "· " + (KB.docs.length + 1);
+    var q = document.getElementById("kb-q").value.trim(), list = kbShown(), showSite = KB.f === "all" && (!q || "agency website".indexOf(q.toLowerCase()) >= 0);
+    var row = function (id, fmt, title, sub, status, lang, at, del) {
+      return '<tr tabindex="0" data-id="' + id + '" aria-selected="' + (String(KB.sel) === String(id)) + '"><td><div class="nm"><span class="fmt fmt--' + fmt + '">' + esc(fmt === "link" ? "WEB" : fmt.toUpperCase()) + "</span><div><b>" + esc(title) + "</b><span>" + esc(sub) + "</span></div></div></td>" +
+        '<td class="kst">' + status + '</td><td class="num hs">' + lang + '</td><td class="num hs">' + at + "</td><td>" + del + "</td></tr>";
+    };
+    var rows = (showSite ? [row("site", "web", "Agency website", KB.site.pages + " pages, read by the agent automatically", '<span class="bw-chip bw-chip--ok">In use</span>', "EN, RU", KB.site.at ? when(KB.site.at) : "—", "")] : [])
+      .concat(list.map(function (k) {
+        return row(k.id, kbFmt(k), k.title, k.source, kbStatus(k), esc((k.lang || "").toUpperCase()), when(k.created_at), '<button type="button" class="ib del" data-del aria-label="Delete ' + esc(k.title) + '" title="Delete">' + ico("i-trash") + "</button>");
+      }));
+    document.getElementById("kb-body").innerHTML = rows.length ?
+      '<table class="kbt"><thead><tr><th>Source</th><th>Status</th><th>Language</th><th>Added</th><th><span class="sr-only">Delete</span></th></tr></thead><tbody>' + rows.join("") + "</tbody></table>" :
+      '<div class="center"><div><strong>Nothing found</strong><p>Change the search or the filter.</p></div></div>';
+  }
+  function kbText(chunks, title) {
+    var seen = {}, out = [];
+    chunks.forEach(function (c) {
+      c.split("\n").forEach(function (l) {
+        var t = l.trim(); if (!t || t === title || seen[t]) return; seen[t] = 1;   // куски повторяют заголовок и перекрываются
+        var m = /^#{1,6}\s+(.+)$/.exec(t);
+        out.push(m ? "<h3>" + esc(m[1]) + "</h3>" : "<p>" + esc(t.replace(/^[-*]\s+/, "• ")) + "</p>");
+      });
+    });
+    return out.join("") || "<p class=\"muted\">The file has no text.</p>";
+  }
+  function kbRead() {
+    var box = document.getElementById("kb-read"), id = KB.sel;
+    if (id === "site" && KB.site) {
+      box.innerHTML = '<div class="panel-h"><div><h2 id="kb-r-h">Agency website</h2><div class="muted">' + KB.site.pages + " pages" + (KB.site.at ? " · read " + when(KB.site.at) : "") + '</div></div></div><div class="kb-chips"><span class="bw-chip bw-chip--ok">In use</span></div><div class="kb-doc"><p>The agent reads the agency website by itself: services, prices, cases and contacts. You do not need to upload it.</p><p class="muted">To check what it finds there, use “Test a question”.</p></div>';
+      return;
+    }
+    var k = KB.docs.filter(function (x) { return String(x.id) === String(id); })[0];
+    if (!k) { KB.sel = null; box.innerHTML = '<div class="panel-h"><h2 id="kb-r-h">Read a source</h2></div><div class="center">Choose a source on the left to see the text the agent reads.</div>'; return; }
+    var link = /^https?:/.test(k.source);
+    box.innerHTML = '<div class="panel-h"><div><h2 id="kb-r-h">' + esc(k.title) + '</h2><div class="muted">' + (link ? '<a href="' + esc(k.source) + '" target="_blank" rel="noopener noreferrer">' + esc(k.source) + "</a>" : esc(k.source)) + " · added " + when(k.created_at) + "</div></div></div>" +
+      '<div class="kb-chips">' + kbStatus(k) + (LANGS[k.lang] ? '<span class="bw-chip">' + LANGS[k.lang] + "</span>" : "") + (k.dropped_lines ? '<span class="bw-chip bw-chip--warn">' + k.dropped_lines + " suspicious line" + (k.dropped_lines > 1 ? "s" : "") + " removed</span>" : "") + "</div>" +
+      '<div class="kb-doc">' + (KB.text[k.id] || '<div class="skel" aria-hidden="true"><div></div><div></div><div></div></div>') + "</div>" +
+      '<div class="kb-rf">' + (k.has_prices ? '<button type="button" class="bw-btn bw-btn--sm bw-btn--' + (k.verified ? 'ghost" data-ver="0">Hide the prices again' : 'solid" data-ver="1">The prices are right') + "</button>" : "") +
+      '<button type="button" class="bw-btn bw-btn--ghost bw-btn--sm rm" data-del>Delete</button></div>';
+    if (!KB.text[k.id]) get(API + "/kb/" + k.id + "/chunks").then(function (r) { KB.text[k.id] = kbText(r.chunks, k.title); if (String(KB.sel) === String(k.id)) box.querySelector(".kb-doc").innerHTML = KB.text[k.id]; },
+      function (e) { box.querySelector(".kb-doc").innerHTML = '<p class="err">Could not load the text (' + esc(e.message) + ")</p>"; });
+  }
+  function kbPick(id) {
+    KB.sel = id; document.querySelectorAll("#kb-body tbody tr").forEach(function (r) { r.setAttribute("aria-selected", String(r.dataset.id === String(id))); });
+    kbRead();
+    if (window.innerWidth <= 1100) document.getElementById("kb-read").scrollIntoView({ behavior: "smooth", block: "start" });
+  }
+  function kbDelete(id) {
+    var k = KB.docs.filter(function (x) { return String(x.id) === String(id); })[0]; if (!k) return;
+    ask("Delete this source?", "“" + k.title + "”\nThe agent will stop using it. This cannot be undone.", "Delete", true).then(function (y) {
+      if (y) api("DELETE", "/kb/" + id).then(function () { delete KB.text[id]; if (String(KB.sel) === String(id)) KB.sel = null; kbMsg("✓ Deleted: " + k.title + "."); return loadKb(); }, function (e) { kbMsg("✕ " + e.message, true); });
+    });
+  }
   function loadKb() {
     loadGaps();
     return get(API + "/kb").then(function (d) {
-      document.getElementById("kb-site").textContent = "Website: " + d.site.pages + " pages" + (d.site.at ? ", read " + when(d.site.at) : "");
-      var box = document.getElementById("kb-body");
-      if (!d.documents.length) { box.innerHTML = '<div class="center"><div><strong>No documents yet</strong><p>The agent answers from the agency website. Add a file or a link to teach it more.</p></div></div>'; return; }
-      box.innerHTML = '<ul class="kbl">' + d.documents.map(function (k) {
-        var link = /^https?:/.test(k.source);
-        return '<li data-id="' + k.id + '"><div class="t"><strong>' + esc(k.title) + '</strong><span class="bw-chip">' + esc(link ? "link" : k.format.toUpperCase()) + "</span>" +
-          (k.has_prices ? '<span class="bw-chip bw-chip--' + (k.verified ? 'ok">Prices confirmed' : 'warn">Prices hidden from the agent') + "</span>" : "") + "</div>" +
-          '<div class="muted">' + (link ? '<a href="' + esc(k.source) + '" target="_blank" rel="noopener noreferrer">' + esc(k.source) + "</a>" : esc(k.source)) + " · " + when(k.created_at) + " · " + k.chunks + (k.chunks === 1 ? " part" : " parts") +
-          (k.dropped_lines ? " · " + k.dropped_lines + " suspicious line" + (k.dropped_lines > 1 ? "s" : "") + " removed" : "") + "</div>" +
-          '<div class="acts">' + (k.has_prices ? '<label class="chk"><input type="checkbox" data-ver' + (k.verified ? " checked" : "") + "> I checked the prices, the agent may use them</label>" : "") +
-          '<button type="button" class="bw-btn bw-btn--ghost bw-btn--sm" data-show aria-expanded="false">Show text</button><button type="button" class="bw-btn bw-btn--ghost bw-btn--sm" data-del>Delete</button></div><div data-text></div></li>';
-      }).join("") + "</ul>";
-      box.querySelectorAll("li").forEach(function (li) {
-        var id = li.dataset.id, v = li.querySelector("[data-ver]"), s = li.querySelector("[data-show]"), t = li.querySelector("[data-text]");
-        if (v) v.addEventListener("change", function () { api("PUT", "/kb/" + id + "/verified", { verified: v.checked }).then(loadKb, function (e) { v.checked = !v.checked; kbMsg(e.message, true); }); });
-        s.addEventListener("click", function () {
-          if (t.innerHTML) { t.innerHTML = ""; s.textContent = "Show text"; s.setAttribute("aria-expanded", "false"); return; }
-          get(API + "/kb/" + id + "/chunks").then(function (r) { t.innerHTML = r.chunks.map(function (x) { return "<pre>" + esc(x) + "</pre>"; }).join(""); s.textContent = "Hide text"; s.setAttribute("aria-expanded", "true"); });
-        });
-        li.querySelector("[data-del]").addEventListener("click", function () {
-          ask("Delete this document?", "“" + li.querySelector("strong").textContent + "”\nThe agent will stop using it. This cannot be undone.", "Delete", true).then(function (y) { if (y) api("DELETE", "/kb/" + id).then(function () { kbMsg("✓ Deleted."); return loadKb(); }, function (e) { kbMsg(e.message, true); }); });
-        });
-      });
-    }).catch(function (e) { document.getElementById("kb-body").innerHTML = '<div class="center" role="alert"><span class="err">Could not load the documents (' + esc(e.message) + ")</span></div>"; });
+      KB.docs = d.documents; KB.site = d.site;
+      kbDraw(); kbRead();
+    }).catch(function (e) { document.getElementById("kb-body").innerHTML = '<div class="center" role="alert"><span class="err">Could not load the sources (' + esc(e.message) + ")</span></div>"; });
   }
+  document.getElementById("kb-q").addEventListener("input", kbDraw);
+  document.getElementById("kb-f").addEventListener("click", function (e) { var b = e.target.closest("[data-f]"); if (b) { KB.f = b.dataset.f; kbDraw(); } });
+  document.getElementById("kb-body").addEventListener("click", function (e) {
+    var tr = e.target.closest("tr[data-id]"); if (!tr) return;
+    if (e.target.closest("[data-del]")) { kbDelete(tr.dataset.id); return; }
+    kbPick(tr.dataset.id);
+  });
+  document.getElementById("kb-body").addEventListener("keydown", function (e) {
+    var tr = e.target.closest("tr[data-id]"); if (!tr || e.target !== tr) return;
+    if (e.key === "Enter" || e.key === " ") { e.preventDefault(); kbPick(tr.dataset.id); }
+    if (e.key === "ArrowDown" || e.key === "ArrowUp") { e.preventDefault(); var n = e.key === "ArrowDown" ? tr.nextElementSibling : tr.previousElementSibling; if (n) n.focus(); }
+  });
+  document.getElementById("kb-read").addEventListener("click", function (e) {
+    var b = e.target.closest("button"); if (!b || !KB.sel || KB.sel === "site") return;
+    var id = KB.sel;
+    if (b.hasAttribute("data-del")) kbDelete(id);
+    if (b.hasAttribute("data-ver")) { b.disabled = true; api("PUT", "/kb/" + id + "/verified", { verified: b.dataset.ver === "1" }).then(function () { kbMsg(b.dataset.ver === "1" ? "✓ The agent may now quote these prices." : "✓ The prices are hidden from the agent again."); return loadKb(); }, function (x) { b.disabled = false; kbMsg("✕ " + x.message, true); }); }
+  });
+
+  var kdl = document.getElementById("kb-dlg");
+  function dMsg(t, bad) { var m = document.getElementById("kb-dmsg"); m.textContent = t; m.className = "result" + (bad ? " err" : ""); }
+  document.getElementById("kb-add").addEventListener("click", function () { dMsg(""); document.getElementById("kb-url").reset(); kdl.showModal(); });
+  kdl.addEventListener("click", function (e) { if (e.target === kdl || e.target.hasAttribute("data-close")) kdl.close(); });
+  kdl.addEventListener("close", function () { document.getElementById("kb-add").focus(); });
   function kbAdded(p) {
-    kbMsg("Reading the document…");
+    dMsg("Reading the source…"); kdl.querySelectorAll("button, input").forEach(function (x) { x.disabled = true; });
     return p.then(function (d) {
+      kdl.querySelectorAll("button, input").forEach(function (x) { x.disabled = false; });
+      kdl.close();
       kbMsg("✓ " + (d.replaced ? "New version saved: " : "Added: ") + d.title + ". The agent can use it now." + (d.has_prices ? " Prices stay hidden until you confirm them." : "") +
         (d.dropped_lines ? " Removed " + d.dropped_lines + " line(s) that looked like commands to the agent." : ""));
+      if (d.id) { KB.sel = d.id; delete KB.text[d.id]; }
+      KB.f = "all"; document.getElementById("kb-q").value = "";
       return loadKb().then(function () { return true; });
-    }, function (e) { kbMsg("✕ " + e.message, true); });
+    }, function (e) { kdl.querySelectorAll("button, input").forEach(function (x) { x.disabled = false; }); dMsg("✕ " + e.message, true); });
   }
   function kbUpload(file) {
     if (!file) return;
-    if (file.size > 1e7) { kbMsg("✕ The file is larger than 10 MB.", true); return; }
+    if (file.size > 1e7) { dMsg("✕ The file is larger than 10 MB.", true); return; }
     kbAdded(fetch(API + "/kb/file?name=" + encodeURIComponent(file.name), { method: "POST", credentials: "same-origin", body: file })
       .then(function (r) { return r.json().then(function (d) { if (!r.ok) throw new Error(d.detail || r.status); return d; }); }));
   }
   var kbf = document.getElementById("kb-file"), drop = document.getElementById("kb-drop");
   kbf.addEventListener("change", function () { kbUpload(kbf.files[0]); kbf.value = ""; });
   ["dragover", "dragleave", "drop"].forEach(function (n) { drop.addEventListener(n, function (e) { e.preventDefault(); drop.classList.toggle("over", n === "dragover"); if (n === "drop") kbUpload(e.dataTransfer.files[0]); }); });
-  document.getElementById("kb-url").addEventListener("submit", function (e) { e.preventDefault(); var f = this, b = f.querySelector("button"); b.disabled = true; kbAdded(api("POST", "/kb/url", { url: f.url.value })).then(function (ok) { b.disabled = false; if (ok) f.reset(); }); });
+  document.getElementById("kb-url").addEventListener("submit", function (e) { e.preventDefault(); kbAdded(api("POST", "/kb/url", { url: this.url.value })); });
   document.getElementById("kb-try").addEventListener("submit", function (e) {
     e.preventDefault(); var out = document.getElementById("kb-hits"); out.innerHTML = '<p class="muted">Searching…</p>';
     get(API + "/kb/search?q=" + encodeURIComponent(this.q.value)).then(function (d) {
