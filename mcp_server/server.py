@@ -36,7 +36,8 @@ class LeadFacts(BaseModel):
     niche: str | None = None
     is_b2b: bool | None = None
     market: str | None = None
-    budget_eur_month: float | None = Field(None, ge=0, description="monthly marketing budget in EUR, only if stated")
+    budget_eur_month: float | None = Field(None, ge=0, description="monthly marketing budget in EUR as they stated it, approximate too "
+                                                       "('maybe 1,500', 'around 2k'); for a range save the lower number")
     deal_size_eur: float | None = Field(None, ge=0, description="typical deal value of THEIR product in EUR")
     role: str | None = Field(None, description="the writer's role, e.g. owner, CEO, marketing manager")
     process: str | None = Field(None, description="what they do by hand and want to automate, only if stated")
