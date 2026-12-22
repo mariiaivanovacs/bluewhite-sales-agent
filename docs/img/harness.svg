@@ -1,0 +1,100 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1000 590" width="1000" height="590" font-family="-apple-system, 'Segoe UI', Helvetica, Arial, sans-serif">
+  <title>Путь одного сообщения через 9 слоёв агента</title>
+  <defs>
+    <marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#1672AB"/></marker>
+    <style>
+      .t{font-size:14px;fill:#082845;font-weight:600}
+      .s{font-size:11.5px;fill:#0B4A75}
+      .m{font-size:11.5px;fill:#5b7184}
+      .n{fill:#fff;stroke:#3498CD;stroke-width:1.5}
+      .b{fill:#082845}
+      .bt{font-size:12px;fill:#fff;font-weight:700}
+      .l{stroke:#1672AB;stroke-width:1.6;fill:none}
+      .o{fill:#EDF7FD;stroke:#9FD4F0}
+    </style>
+  </defs>
+  <rect width="1000" height="590" fill="#fff"/>
+
+  <!-- channels -->
+  <text x="20" y="62" class="m">КЛИЕНТ ПИШЕТ</text>
+  <rect x="20" y="74" width="170" height="36" rx="18" class="o"/><text x="105" y="97" class="s" text-anchor="middle">Чат на сайте</text>
+  <rect x="20" y="120" width="170" height="36" rx="18" class="o"/><text x="105" y="143" class="s" text-anchor="middle">Telegram</text>
+  <rect x="20" y="166" width="170" height="36" rx="18" class="o"/><text x="105" y="189" class="s" text-anchor="middle">Почта</text>
+  <text x="20" y="226" class="m">одна лента на лида,</text>
+  <text x="20" y="241" class="m">в каком бы канале он ни писал</text>
+
+  <!-- harness -->
+  <rect x="228" y="30" width="544" height="540" rx="16" fill="#F7FBFE" stroke="#0B2843" stroke-width="1.5"/>
+  <rect x="228" y="30" width="544" height="44" rx="16" fill="#0B2843"/><rect x="228" y="56" width="544" height="18" fill="#0B2843"/>
+  <circle cx="252" cy="52" r="12" fill="#3498CD"/><text x="252" y="56.5" class="bt" text-anchor="middle">6</text>
+  <text x="272" y="57" font-size="13px" fill="#fff" font-weight="600">Права: агент видит только этого лида, гость не видит чужих</text>
+
+  <g>
+    <rect x="350" y="96" width="300" height="48" rx="10" class="n"/>
+    <circle cx="374" cy="120" r="12" class="b"/><text x="374" y="124.5" class="bt" text-anchor="middle">7</text>
+    <text x="394" y="116" class="t">Входной фильтр</text><text x="394" y="133" class="s">смена инструкций, карты и пароли, длина</text>
+  </g>
+  <path class="l" d="M500,144 V160" marker-end="url(#a)"/>
+  <g>
+    <rect x="350" y="162" width="300" height="48" rx="10" class="n"/>
+    <circle cx="374" cy="186" r="12" class="b"/><text x="374" y="190.5" class="bt" text-anchor="middle">8</text>
+    <text x="394" y="182" class="t">Сортировка лёгкой моделью</text><text x="394" y="199" class="s">клиент, спам, соискатель, продавец</text>
+  </g>
+  <path class="l" d="M500,210 V226" marker-end="url(#a)"/>
+  <g>
+    <rect x="350" y="228" width="300" height="48" rx="10" class="n"/>
+    <circle cx="374" cy="252" r="12" class="b"/><text x="374" y="256.5" class="bt" text-anchor="middle">3</text>
+    <text x="394" y="248" class="t">Инструкция + факты лида</text><text x="394" y="265" class="s">этап продажи, язык, время, слоты</text>
+  </g>
+  <path class="l" d="M500,276 V294" marker-end="url(#a)"/>
+
+  <!-- agent loop -->
+  <rect x="250" y="296" width="500" height="150" rx="12" fill="#fff" stroke="#63ACD3" stroke-dasharray="5 4"/>
+  <text x="264" y="316" class="m">ЦИКЛ АГЕНТА: модель просит, сервер делает</text>
+  <g>
+    <rect x="264" y="328" width="150" height="62" rx="10" class="n"/>
+    <circle cx="286" cy="350" r="12" class="b"/><text x="286" y="354.5" class="bt" text-anchor="middle">1</text>
+    <text x="304" y="355" class="t">Модель</text><text x="276" y="378" class="s">gpt-6.2-sol</text>
+  </g>
+  <g>
+    <rect x="432" y="328" width="146" height="62" rx="10" class="n"/>
+    <circle cx="454" cy="350" r="12" class="b"/><text x="454" y="354.5" class="bt" text-anchor="middle">5</text>
+    <text x="472" y="355" class="t">Инструменты</text><text x="444" y="378" class="s">13 по MCP</text>
+  </g>
+  <g>
+    <rect x="596" y="328" width="140" height="62" rx="10" class="n"/>
+    <circle cx="618" cy="350" r="12" class="b"/><text x="618" y="354.5" class="bt" text-anchor="middle">4</text>
+    <text x="636" y="355" class="t">Знания</text><text x="608" y="378" class="s">сайт + документы</text>
+  </g>
+  <path class="l" d="M414,352 H430" marker-end="url(#a)" marker-start="url(#a)"/>
+  <path class="l" d="M578,352 H594" marker-end="url(#a)" marker-start="url(#a)"/>
+  <circle cx="286" cy="420" r="12" fill="#3498CD"/><text x="286" y="424.5" class="bt" text-anchor="middle">2</text>
+  <text x="306" y="418" class="s">Связь с моделью: Responses API, ключ только на сервере,</text>
+  <text x="306" y="433" class="s">повторы и запасная модель, потолок расходов 2 $ в день</text>
+  <path class="l" d="M500,446 V462" marker-end="url(#a)"/>
+  <g>
+    <rect x="350" y="464" width="300" height="48" rx="10" class="n"/>
+    <circle cx="374" cy="488" r="12" class="b"/><text x="374" y="492.5" class="bt" text-anchor="middle">7</text>
+    <text x="394" y="484" class="t">Выходной фильтр</text><text x="394" y="501" class="s">цены, обещания, чужие контакты, язык</text>
+  </g>
+
+  <rect x="228" y="526" width="544" height="44" rx="16" fill="#0B2843"/><rect x="228" y="526" width="544" height="18" fill="#0B2843"/>
+  <circle cx="252" cy="548" r="12" fill="#3498CD"/><text x="252" y="552.5" class="bt" text-anchor="middle">9</text>
+  <text x="272" y="553" font-size="13px" fill="#fff" font-weight="600">Трасса: каждый шаг записан, со временем и ценой · /trace · /evals</text>
+
+  <path class="l" d="M190,92 C260,92 280,122 348,120" marker-end="url(#a)"/>
+  <path class="l" d="M190,138 C260,138 280,122 348,120"/>
+  <path class="l" d="M190,184 C260,184 280,122 348,120"/>
+
+  <!-- outputs -->
+  <text x="810" y="62" class="m">ЧТО ПРОИСХОДИТ ДАЛЬШЕ</text>
+  <rect x="806" y="128" width="176" height="62" rx="10" class="o"/>
+  <text x="818" y="150" class="s" font-weight="600">Менеджер в Telegram</text><text x="818" y="167" class="m">передача лида,</text><text x="818" y="182" class="m">одобрение предложения</text>
+  <rect x="806" y="322" width="176" height="62" rx="10" class="o"/>
+  <text x="818" y="344" class="s" font-weight="600">HubSpot и Cal.com</text><text x="818" y="361" class="m">сделка и звонок</text><text x="818" y="376" class="m">через n8n</text>
+  <rect x="806" y="458" width="176" height="62" rx="10" class="o"/>
+  <text x="818" y="480" class="s" font-weight="600">Ответ клиенту</text><text x="818" y="497" class="m">в тот же канал,</text><text x="818" y="512" class="m">со ссылкой на источник</text>
+  <path class="l" d="M650,488 H802" marker-end="url(#a)"/>
+  <path class="l" d="M505,390 V406 H780 V353 H802" marker-end="url(#a)"/>
+  <path class="l" d="M560,328 V286 H760 C788,280 785,165 802,160" marker-end="url(#a)"/>
+</svg>

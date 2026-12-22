@@ -1,0 +1,51 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1000 470" width="1000" height="470" font-family="-apple-system, 'Segoe UI', Helvetica, Arial, sans-serif">
+  <title>Из чего состоит система</title>
+  <defs>
+    <marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#1672AB"/></marker>
+    <style>
+      .h{font-size:11.5px;fill:#5b7184;letter-spacing:.04em}
+      .t{font-size:14px;fill:#082845;font-weight:600}
+      .s{font-size:11.5px;fill:#0B4A75}
+      .n{fill:#fff;stroke:#3498CD;stroke-width:1.5}
+      .o{fill:#EDF7FD;stroke:#9FD4F0}
+      .l{stroke:#1672AB;stroke-width:1.6;fill:none}
+    </style>
+  </defs>
+  <rect width="1000" height="470" fill="#fff"/>
+
+  <text x="20" y="34" class="h">ЛЮДИ</text>
+  <rect x="20" y="48" width="180" height="58" rx="10" class="o"/><text x="34" y="72" class="t">Клиент</text><text x="34" y="92" class="s">чат на сайте, Telegram, почта</text>
+  <rect x="20" y="126" width="180" height="58" rx="10" class="o"/><text x="34" y="150" class="t">Менеджер</text><text x="34" y="170" class="s">панель /console, Telegram</text>
+  <rect x="20" y="204" width="180" height="58" rx="10" class="o"/><text x="34" y="228" class="t">Гость демо</text><text x="34" y="248" class="s">/how · /trick · /trace · /evals</text>
+
+  <text x="240" y="34" class="h">СЕРВЕР · DOCKER COMPOSE · ПОРТЫ ТОЛЬКО 127.0.0.1</text>
+  <rect x="236" y="44" width="500" height="400" rx="14" fill="#F7FBFE" stroke="#0B2843" stroke-width="1.5"/>
+  <rect x="252" y="58" width="468" height="36" rx="8" fill="#0B2843"/><text x="268" y="81" font-size="13px" fill="#fff" font-weight="600">Caddy: HTTPS и вход по паролю</text>
+
+  <rect x="252" y="110" width="468" height="96" rx="10" class="n"/>
+  <text x="268" y="134" class="t">api · FastAPI</text>
+  <text x="268" y="154" class="s">цикл агента, фильтры, этапы продажи, скоринг, склейка каналов</text>
+  <text x="268" y="172" class="s">виджет, панель менеджера, страницы /how /trace /evals</text>
+  <text x="268" y="190" class="s">MCP-сервер: 13 инструментов, права по ролям</text>
+
+  <rect x="252" y="222" width="148" height="62" rx="10" class="n"/><text x="266" y="246" class="t">bot</text><text x="266" y="266" class="s">Telegram клиента</text>
+  <rect x="412" y="222" width="148" height="62" rx="10" class="n"/><text x="426" y="246" class="t">manager-bot</text><text x="426" y="266" class="s">одобрение, ответы</text>
+  <rect x="572" y="222" width="148" height="62" rx="10" class="n"/><text x="586" y="246" class="t">mail</text><text x="586" y="266" class="s">письма и ответы</text>
+  <rect x="252" y="300" width="228" height="62" rx="10" class="n"/><text x="266" y="324" class="t">jobs</text><text x="266" y="344" class="s">напоминания, сводка, автопилот</text>
+  <rect x="492" y="300" width="228" height="62" rx="10" class="n"/><text x="506" y="324" class="t">n8n</text><text x="506" y="344" class="s">сценарии CRM и календаря</text>
+  <rect x="252" y="378" width="468" height="52" rx="10" fill="#0B4A75"/>
+  <text x="268" y="401" font-size="14px" fill="#fff" font-weight="600">Postgres 16 + pgvector</text>
+  <text x="268" y="419" font-size="11.5px" fill="#BEE9FF">лиды, общая лента, трасса, база знаний, расходы</text>
+
+  <text x="780" y="34" class="h">ВНЕШНИЕ СЕРВИСЫ</text>
+  <rect x="776" y="110" width="204" height="58" rx="10" class="o"/><text x="790" y="134" class="t">OpenAI</text><text x="790" y="154" class="s">Responses API, эмбеддинги</text>
+  <rect x="776" y="222" width="204" height="58" rx="10" class="o"/><text x="790" y="246" class="t">Telegram, почта</text><text x="790" y="266" class="s">Bot API, IMAP/SMTP</text>
+  <rect x="776" y="300" width="204" height="62" rx="10" class="o"/><text x="790" y="324" class="t">HubSpot, Cal.com</text><text x="790" y="344" class="s">сделки и звонки</text>
+
+  <path class="l" d="M200,77 C220,77 222,76 252,76" marker-end="url(#a)"/>
+  <path class="l" d="M200,155 C226,155 226,80 252,80"/>
+  <path class="l" d="M200,233 C230,233 230,84 252,84"/>
+  <path class="l" d="M720,139 H772" marker-end="url(#a)"/>
+  <path class="l" d="M720,251 H772" marker-end="url(#a)"/>
+  <path class="l" d="M720,331 H772" marker-end="url(#a)"/>
+</svg>
