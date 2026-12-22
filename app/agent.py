@@ -386,7 +386,7 @@ def _handle(channel: str, external_id: str, text: str, ip: str | None, llm: LLM 
 
         from app import meetings
         meetings.refresh(lead_id)         # встречу могли отменить или перенести по ссылке из письма
-        r = _code_turn(lead_id, text, lang, channel) or _on_hold(lead_id, text, lang)
+        r = _code_turn(lead_id, text, lang, channel, llm) or _on_hold(lead_id, text, lang)
         if r is None:
             r = _decide(lead_id, channel, text, lang, llm or LLM())
             if _held_since(lead_id):  # паузу нажали, пока агент думал: его ответ уже не нужен
@@ -455,7 +455,7 @@ def _on_hold(lead_id: int, text: str, lang: str, counted: bool = False) -> Reply
 CODE_RE = re.compile(r"^\s*(?:код|code)?[\s:]*(\d{3})[\s-]?(\d{3})\s*\.?\s*$", re.IGNORECASE)
 
 
-def _code_turn(lead_id: int, text: str, lang: str, channel: str = "web") -> Reply | None:
+def _code_turn(lead_id: int, text: str, lang: str, channel: str = "web", llm: LLM | None = None) -> Reply | None:
     """6 цифр в чате при ожидающем коде проверяем сами, без модели: это вопрос доступа, а не разговора."""
     m = CODE_RE.match(text)
     if not m:
@@ -466,10 +466,14 @@ def _code_turn(lead_id: int, text: str, lang: str, channel: str = "web") -> Repl
             VerificationCode.expires_at > datetime.now(UTC)))
     if not pending:
         return None
+    to = None
     with session() as db:  # ошибку ловим ВНУТРИ транзакции: счётчик неверных попыток должен сохраниться
         try:
+            src = identity._active(db, lead_id).id
             lead_id = identity.verify_email_code(db, lead_id, m.group(1) + m.group(2)).id
             name = "code_ok"
+            to = db.scalar(select(VerificationCode.email).where(VerificationCode.lead_id == src,
+                           VerificationCode.used_at.is_not(None)).order_by(VerificationCode.used_at.desc()).limit(1))
         except identity.IdentityError as e:
             name = {"code_wrong": "code_wrong", "code_locked": "code_locked"}.get(e.reason, "code_missing")
     text = guards.template(name, lang)
@@ -491,7 +495,70 @@ def _code_turn(lead_id: int, text: str, lang: str, channel: str = "web") -> Repl
                                  }.get(lang, "\n\nПредложение проверяет менеджер и пришлёт на этот же адрес.")
         if call:
             r.text, r.slots, r.meeting = call["text"], call["slots"], call["meeting"]
+        elif r.text == guards.template("code_ok", lang) and to and channel != "email" and not _held_since(lead_id):
+            # почту подтвердили, чтобы продолжить там: агент сам пишет первое письмо, клиенту не нужно ничего делать
+            r.text = CODE_OK_EMAIL.get(lang, CODE_OK_EMAIL["en"]).format(to=tools._mask(to))
+            r.route = "template:code_ok_email"
+            _later(_continue_by_email, lead_id, to, lang, llm or LLM())
     return r
+
+
+CODE_OK_EMAIL = {
+    "ru": "Почта подтверждена. Отправили письмо на {to}, продолжим там. Если удобнее, можно писать и здесь.",
+    "en": "Your email is confirmed. We've sent you an email at {to}, let's continue there. You can also keep writing here.",
+    "lv": "E-pasts ir apstiprināts. Nosūtījām vēstuli uz {to}, turpināsim tur. Varat rakstīt arī šeit.",
+}
+EMAIL_FALLBACK = {
+    "ru": "Продолжаем по почте, как договорились. Вся переписка сохранена: просто ответьте на это письмо, "
+          "и продолжим с того же места.",
+    "en": "Let's continue by email, as agreed. The whole conversation is saved: just reply to this email and "
+          "we'll pick up where we left off.",
+    "lv": "Turpinām e-pastā, kā vienojāmies. Visa sarakste ir saglabāta: vienkārši atbildiet uz šo vēstuli, "
+          "un turpināsim no turienes.",
+}
+EMAIL_NOTE = (
+    "The person has just confirmed this email address to continue this same conversation by email; this is your "
+    "first email to them. Write a short email: one line that we continue here by email, one sentence recap of what "
+    "they told you before (niche, market, budget, what they asked), then the single most useful next question. "
+    "No signature (it is added). Do not repeat prices you already gave."
+)
+_mail_pool = ThreadPoolExecutor(max_workers=2, thread_name_prefix="mail")
+
+
+def _later(fn, *args) -> None:
+    """После ответа в чате, в фоне. В тестах (CRM_INLINE) сразу, чтобы проверка видела результат."""
+    if get_settings().crm_inline:
+        fn(*args)
+        return
+    fut = _mail_pool.submit(copy_context().run, fn, *args)
+    fut.add_done_callback(lambda f: f.exception() and log.error("background email crashed: %s", f.exception()))
+
+
+def _continue_by_email(lead_id: int, to: str, lang: str, llm: LLM) -> None:
+    """Первое письмо после подтверждения почты: короткий итог разговора и следующий вопрос. Ответ на него агент видит как обычно."""
+    with span("agent", "continue_email", lead_id=lead_id, channel="email") as s:
+        try:
+            llm.check_budget()
+            history, lead_texts = _history(lead_id, "email")
+            facts = _facts(lead_id)
+            plan = stages.plan(facts, "none", _lead_turn(lead_id) + 1)
+            items = history + [_context_note("email", lang, facts, plan, lead_id=lead_id),
+                               {"role": "developer", "content": EMAIL_NOTE}]
+            with McpTools(lead_id, "email") as t:
+                r = _converse(lead_id, "email", lang, llm, items, lead_texts, None, t, plan)
+            r.route = "continue_email"
+        except Exception as e:  # noqa: BLE001 — сбой модели или бюджет: письмо всё равно уходит, без итога
+            log.warning("continue by email fell back to template: %s", e)
+            r = Reply(EMAIL_FALLBACK.get(lang, EMAIL_FALLBACK["en"]), lead_id, lang, "template:continue_email",
+                      [type(e).__name__])
+        s.data.update(route=r.route, filters=r.filters)
+        if not r.text:
+            return
+        from channels.email import send_to_lead
+        if send_to_lead(lead_id, to, r.text, r.lang or lang, reply_to=[]):  # своё письмо, а не «Re: Код подтверждения»
+            _save_reply(lead_id, "email", r)
+        else:
+            s.status = "error"
 
 
 def _decide(lead_id: int, channel: str, text: str, lang: str, llm: LLM) -> Reply:
