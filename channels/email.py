@@ -186,6 +186,17 @@ def fake_letter(sender: str, subject: str | None, body: str, reply_to: str | Non
     return m
 
 
+def _answers_our_mail_to(m: MimeMessage, addr: str) -> bool:
+    """Письмо с нашего же адреса считаем человеком, только если оно отвечает на наше письмо, ушедшее на этот адрес."""
+    refs = _refs(m)
+    if not refs:
+        return False
+    with session() as db:
+        return bool(db.scalars(select(EmailMessage.message_id).where(
+            EmailMessage.message_id.in_(refs), EmailMessage.direction == "out",
+            EmailMessage.address == addr)).first())
+
+
 def process(m: MimeMessage, llm=None, simulated: bool = False) -> str:
     """Разобрать одно входящее письмо. Возвращает, что с ним сделали (для трассы и тестов)."""
     addr = _addr(m)
@@ -202,6 +213,8 @@ def process(m: MimeMessage, llm=None, simulated: bool = False) -> str:
             _remember(mid, addr, m, raw_body, "skipped:no_sender", None, simulated)
             return "no_sender"
         robot = _is_robot(m, addr)
+        if robot == "own_address" and _answers_our_mail_to(m, addr):
+            robot = None   # демо: ящик агента = почта владельца; ответ на наше письмо этому адресу — живой человек
         if robot:
             s.data["outcome"] = robot
             _remember(mid, addr, m, raw_body, f"skipped:{robot}", None, simulated)

@@ -408,3 +408,17 @@ def test_whole_inbox_cannot_be_chosen_by_mistake():
     with pytest.raises(ValueError, match="MAIL_ALIAS"):
         _settings(mail_mode="gmail", mail_address="m@mail.example", mail_alias="M@mail.example", mail_app_password="x")
     assert _settings(mail_mode="local", mail_alias="m+x@mail.example").mail_alias == ""
+
+
+def test_owner_address_reply_to_our_mail_is_read_but_other_own_mail_is_skipped(monkeypatch):
+    """Демо: ящик агента и почта владельца совпадают. Ответ на наше письмо — человек, остальное с этого адреса — нет."""
+    own = ADDR
+    monkeypatch.setattr(ch.get_settings(), "mail_address", own)
+    lid = web_lead()
+    request_code(lid, own)
+    with session() as db:
+        out = db.scalars(select(EmailMessage).where(EmailMessage.direction == "out",
+                                                    EmailMessage.address == own)).first()
+    assert ch.process(inbound(own, "Просто письмо себе", mid="<self-1@x>")) == "own_address"
+    r = ch.process(inbound(own, "Бюджет 1500 в месяц", in_reply_to=out.message_id, mid="<self-2@x>"), llm=reply_llm())
+    assert r != "own_address"
