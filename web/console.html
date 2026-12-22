@@ -1429,7 +1429,7 @@
   }
   var ST = { days: 7, d: null, drawn: "" };
   function usd(v) { return v > 0 && v < .01 ? "under $0.01" : "$" + v.toFixed(2); }
-  function money(v) { return "$" + (v >= 10 ? Math.round(v).toLocaleString("en-US") : v.toFixed(2)); }
+  function dollars(v) { return "$" + (v >= 10 ? Math.round(v).toLocaleString("en-US") : v.toFixed(2)); }
   function some(n, one, many) { return "<b>" + n + "</b> " + (n === 1 ? one : many); }
   function dayName(iso) { return new Date(iso + "T12:00").toLocaleDateString("en-GB", { day: "numeric", month: "short" }); }
   function loadStats() {
@@ -1451,7 +1451,7 @@
         '</span><span class="end">' + some(d.manager, "passed to a manager", "passed to a manager") + "</span><span>" + some(d.corrected, "answer corrected by the filter", "answers corrected by the filter") + "</span></div>");
       document.getElementById("st-more").hidden = false;
       document.getElementById("st-sum").textContent = usd(d.by_day.reduce(function (s, x) { return s + x.usd; }, 0)) + " in " + d.days + " days";
-      put("st-scale", d.per_lead_usd ? "At this price, <b>100 leads a month cost about " + money(d.per_lead_usd * 100) + "</b> and 1,000 about " + money(d.per_lead_usd * 1000) + ". The daily limit is enough for about " + d.leads_a_day + " leads a day." : "A forecast appears after " + d.enough + " new leads.");
+      put("st-scale", d.per_lead_usd ? "At this price, <b>100 leads a month cost about " + dollars(d.per_lead_usd * 100) + "</b> and 1,000 about " + dollars(d.per_lead_usd * 1000) + ". The daily limit is enough for about " + d.leads_a_day + " leads a day." : "A forecast appears after " + d.enough + " new leads.");
       put("st-days", '<table class="grid"><thead><tr><th scope="col">Day</th><th scope="col" class="n">Spend</th><th scope="col" class="n">New leads</th></tr></thead><tbody>' + d.by_day.slice().reverse().map(function (x) {
         return "<tr><td>" + dayName(x.day) + '</td><td class="n">' + usd(x.usd) + '</td><td class="n">' + x.leads + "</td></tr>"; }).join("") + "</tbody></table><p>A day starts at " + reset + ", when the limit resets. Spend includes demo leads and tests, new leads do not.</p>");
       document.getElementById("st-n").textContent = d.attention_total || "";
