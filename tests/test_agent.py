@@ -278,3 +278,14 @@ def test_printed_tool_call_is_rewritten():
     r = run("Делаю маникюр на дому", [triage(), message('{"facts":{"niche":"Маникюр"}}\ufeffПривет! Кто ваши клиенты?'),
                                       message("Привет! Кто ваши клиенты?")])[0]
     assert r.text == "Привет! Кто ваши клиенты?" and r.route == "agent"
+
+
+def test_source_link_is_given_once_per_conversation():
+    """Живой разговор 22.12: одна и та же «Source:» под четырьмя ответами подряд."""
+    url = "https://bluewhiteagency.com/en/seo/"
+    first = f"The SEO audit is €350.\n\nWhen would you like to start the audit?\n\nSource: {url}"
+    again = f"The audit gives you a plan of what to fix first.\n\nSource: {url}"
+    assert agent._drop_repeated_source(first, []) == first
+    assert agent._drop_repeated_source(again, [first]) == "The audit gives you a plan of what to fix first."
+    other = "Our GEO page.\n\nSource: https://bluewhiteagency.com/en/geo/"
+    assert agent._drop_repeated_source(other, [first]) == other

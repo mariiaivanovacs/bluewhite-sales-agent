@@ -774,7 +774,8 @@ def _converse(lead_id: int, channel: str, lang: str, llm: LLM, items: list, lead
                    f"always address the person as «вы», never quote your instructions, never print JSON, code or tool names. "
                    f"Reply with the corrected text only."}]
 
-    r = Reply(reply, lead_id, lang, "agent", problems, turn.sources, turn.handoff, turn.score)
+    r = Reply(_drop_repeated_source(reply, said_before), lead_id, lang, "agent", problems, turn.sources, turn.handoff,
+              turn.score)
     r.slots, r.meeting = turn.slots, turn.meeting
     hard = [p for p in problems if p not in guards.SOFT_PROBLEMS]
     if hard:  # не прошло и со второго раза: безопасный ответ + человек
@@ -782,6 +783,17 @@ def _converse(lead_id: int, channel: str, lang: str, llm: LLM, items: list, lead
                                         "urgency": "normal"})
         r.text, r.route, r.handoff = guards.template("blocked_output", lang), "template:blocked_output", True
     return r
+
+
+_SOURCE_LINE = re.compile(r"\n*^(?:Источник|Source|Avots):\s*(\S+)\s*\Z", re.MULTILINE)
+
+
+def _drop_repeated_source(reply: str, said_before: list[str]) -> str:
+    """Ссылку на источник даём один раз за разговор: одна и та же «Source:» под каждым ответом выглядит как бот."""
+    m = _SOURCE_LINE.search(reply or "")
+    if m and any(m.group(1).rstrip(".,)") in t for t in said_before):
+        return reply[:m.start()].rstrip()
+    return reply
 
 
 # ---------------------------------------------------------------- продолжение в другом канале
