@@ -206,6 +206,7 @@ class McpTools:
         self.meeting: dict | None = None
         self.acted = False
         self.links: list[str] = []   # ссылки, которые дал наш код (переход в Telegram, видеовстреча)
+        self.emailed: str | None = None  # за этот ход агент отправил лиду письмо (адрес)
 
     def __enter__(self) -> Self:
         self._stack = ExitStack()
@@ -254,6 +255,9 @@ class McpTools:
                 with span("guard", "tool_output_injection", lead_id=self.principal.lead_id,
                           channel=self.principal.channel, tool=name, removed=removed) as g:
                     g.status = "blocked"
+        if name == "channel_send" and args.get("channel") == "email" and isinstance(out, dict) and out.get("ok"):
+            with session() as db:
+                self.emailed = (identity.channels_of(db, self.principal.lead_id).get("email") or [None])[0]
         self._observe(name, out)
         return out
 
@@ -508,6 +512,11 @@ CODE_OK_EMAIL = {
     "en": "Your email is confirmed. We've sent you an email at {to}, let's continue there. You can also keep writing here.",
     "lv": "E-pasts ir apstiprināts. Nosūtījām vēstuli uz {to}, turpināsim tur. Varat rakstīt arī šeit.",
 }
+SENT_EMAIL = {
+    "ru": "Отправили новое письмо на {to}, продолжим там. Если удобнее, можно писать и здесь.",
+    "en": "We've sent you a new email at {to}, let's continue there. You can also keep writing here.",
+    "lv": "Nosūtījām jaunu vēstuli uz {to}, turpināsim tur. Varat rakstīt arī šeit.",
+}
 EMAIL_FALLBACK = {
     "ru": "Продолжаем по почте, как договорились. Вся переписка сохранена: просто ответьте на это письмо, "
           "и продолжим с того же места.",
@@ -625,6 +634,10 @@ def _decide(lead_id: int, channel: str, text: str, lang: str, llm: LLM) -> Reply
             mcp_tools.plan = mcp_tools.plan or plan
             r = _converse(lead_id, channel, lang, llm, items, lead_texts, first, mcp_tools, plan,
                           replan=lambda: stages.plan(_facts(lead_id), signal, turn))
+            if mcp_tools.emailed and channel != "email":
+                # письмо ушло: в чате одна понятная фраза, а не «ответьте на него» (клиент ищет старое письмо с кодом)
+                r.text = SENT_EMAIL.get(r.lang or lang, SENT_EMAIL["en"]).format(to=tools._mask(mcp_tools.emailed))
+                r.route = "template:sent_email"
             _remember_stage(lead_id, mcp_tools.plan or plan, signal, turn, r)
             r.acted = mcp_tools.acted
             return r

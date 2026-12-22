@@ -93,6 +93,21 @@ def test_after_code_the_agent_writes_the_first_email_itself():
     assert out and out[-1].text.startswith("Продолжаем по почте") and out[-1].meta["route"] == "continue_email"
 
 
+def test_asking_to_move_to_email_gets_a_new_letter_and_a_plain_chat_line(monkeypatch):
+    """Живой случай 22.12: агент отправил новое письмо, а в чате написал «просто ответьте на него»."""
+    lid = web_lead()
+    _, code = request_code(lid)
+    agent.handle("web", SID, code, llm=LLM(FakeOpenAI([message("Продолжаем по почте.")])))
+    monkeypatch.setattr(tools, "hit", lambda *a, **k: True)   # лимит «1 письмо в минуту» здесь не проверяем
+    before = len(mails())
+    body = "Здравствуйте! Продолжим здесь. Какой бюджет в месяц готовы выделить?"
+    llm = LLM(FakeOpenAI([triage(), calls(fcall("channel_send", {"channel": "email", "text": body})),
+                          message("Письмо уже отправлено. Просто ответьте на него — продолжим там.")]))
+    r = agent.handle("web", SID, "давай по почте продолжим", llm=llm)
+    assert len(mails()) == before + 1 and mails()[-1]["body"].startswith("Здравствуйте! Продолжим здесь")
+    assert r.route == "template:sent_email" and "Отправили новое письмо" in r.text and "ответьте" not in r.text
+
+
 def test_code_sends_exactly_one_continuation_letter():
     lid = web_lead()
     _, code = request_code(lid)
