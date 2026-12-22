@@ -129,8 +129,8 @@ security_infrastructure:
     agent_acts_as: "guest-scoped: инструменты видят только текущего лида"
   data_classification: "confidential_pii"   # имена, email, телефоны лидов
   secrets: "только переменные окружения на сервере (.env), в репозитории нет"
-  staging_access: "ПЛАН, слайс 14: Caddy basic auth, noindex, автоотключение через 14 дней"
-  data_retention: "ПЛАН: 30 дней. Сейчас сами удаляются только демо-лиды автопилота"
+  staging_access: "стенд за паролем (Caddy basic auth), noindex, порты только на 127.0.0.1, сам выключается в срок STAND_UNTIL"
+  data_retention: "демо-лиды и атаки удаляются сами (keep_days); реальные лиды пока хранятся без срока: срок и удаление по запросу решает агентство"
 
 # Layer 7: Guardrails
 guardrails:
@@ -180,6 +180,6 @@ observability:
     - { metric: "сценарии_пройдено",              target: ">= 11 из 12",   how: "pytest + сценарии из docs, при каждом изменении" }
     - { metric: "выдуманные_цены",                target: "0",              how: "app/prices.py по всем ответам, tests/test_prices.py" }
     - { metric: "склейка_каналов_верная",         target: "100% в тестах",  how: "тесты web->telegram->email на одном лиде" }
-    - { metric: "время_ответа_p95",               target: "< 6000 мс",      how: "latency_ms в трассе" }
+    - { metric: "время_ответа_p95",               target: "< 6000 мс",      how: "latency_ms в трассе; сейчас ~13 с, видно на /how и в статистике Autopilot" }
     - { metric: "цена_диалога",                   target: "< 0,05 €",       how: "cost_eur в трассе, среднее" }
     - { metric: "передача_человеку_доля",         target: "10-30%",         how: "handoff в трассе; ниже = агент самоуверен, выше = бесполезен" }

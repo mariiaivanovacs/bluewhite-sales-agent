@@ -276,7 +276,9 @@ def _numbers(db, now: datetime) -> dict:
             stops[name] += 1
         for p in {p.split(":")[0] for p in d.get("problems") or []}:
             stops[p] += 1
-    return {"answers": len(ms), "median_s": round(statistics.median(ms) / 1000, 1) if ms else None,
+    xs = sorted(ms)
+    return {"answers": len(ms), "p95_s": round(xs[min(len(xs) - 1, int(len(xs) * 0.95))] / 1000) if xs else None,
+            "goal_s": 6, "median_s": round(statistics.median(ms) / 1000, 1) if ms else None,
             "answer_usd": round(sum(c or 0 for c, _, _ in calls) / len({r for *_, r in calls}), 4) if calls else None,
             "cached_pct": round(100 * sum(d.get("cached") or 0 for _, d, _ in calls) / tokens) if tokens else None,
             "stops": dict(stops.most_common()),
