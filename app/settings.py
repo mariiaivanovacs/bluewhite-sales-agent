@@ -30,6 +30,7 @@ class Settings(BaseSettings):
     hubspot_portal_id: str = ""                  # не секрет: нужен для ссылки «Открыть в HubSpot»
     crm_min_score: int = 40
     crm_inline: bool = False                     # True = синхронно (тесты); иначе в фоне после ответа
+    retention_days: int = 90                     # данные лида удаляются через 3 месяца тишины; 0 = не удалять
     messenger_mode: Literal["mock", "telegram"] = "mock"  # telegram = уведомления менеджеру в MANAGER_CHAT_ID
     calendar_mode: Literal["mock", "n8n"] = "mock"   # n8n = настоящий Cal.com через сценарий n8n
     cal_username: str = "maria0van"                  # не секрет: публичная встреча в Cal.com

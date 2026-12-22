@@ -10,20 +10,15 @@ from functools import lru_cache
 from zoneinfo import ZoneInfo
 
 import yaml
-from sqlalchemy import delete, func, select
+from sqlalchemy import func, select
 
-from app import agent, autopilot, control, guards, identity, llm, meetings, tools
+from app import agent, autopilot, control, guards, identity, llm, meetings, retention, tools
 from app.db import session
 from app.models import (
     ChannelLink,
     EmailMessage,
-    HandoffToken,
     Lead,
-    LeadFact,
     Message,
-    Proposal,
-    Trace,
-    VerificationCode,
 )
 from app.settings import ROOT, get_settings
 from app.trace import span
@@ -178,8 +173,6 @@ def clean(now: datetime) -> int:
             Lead.id.not_in(select(Lead.merged_into).where(Lead.merged_into.is_not(None))))))
         if not old:
             return 0
-        for t in (Proposal, EmailMessage, HandoffToken, VerificationCode, LeadFact, Message, ChannelLink, Trace):
-            db.execute(delete(t).where(t.lead_id.in_(old)))
-        db.execute(delete(Lead).where(Lead.id.in_(old)))
+        retention.remove(db, old)
     with span("job", "demo_clean", removed=len(old)):
         return len(old)

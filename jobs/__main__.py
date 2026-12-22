@@ -8,7 +8,7 @@ from datetime import UTC, datetime
 
 from sqlalchemy import text
 
-from app import autopilot, control, meetings, proposals
+from app import autopilot, control, meetings, proposals, retention
 from app.db import engine
 from app.trace import span
 from jobs import digest, followups, simulator
@@ -39,6 +39,8 @@ def minute(now: datetime) -> None:
         _safe("digest", digest.run, now)
     if now.minute == 17:
         _safe("demo_clean", simulator.clean, now)
+    if now.hour == 3 and now.minute == 41:            # раз в сутки, ночью по UTC
+        _safe("retention", retention.run, now)
 
 
 def main() -> None:

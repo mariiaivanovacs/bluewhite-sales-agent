@@ -175,15 +175,15 @@ def channel_handoff_link(lead_id: int, target: str) -> dict:
 CODE_MAIL = {
     "ru": ("Код подтверждения Blue White Agency",
            ("Ваш код: {code}\n\nВведите его в чате на сайте или в Telegram. Код действует 15 минут.\n"
-           "После этого можно отвечать прямо на это письмо, разговор продолжится.\n\n"
+           "Когда вы введёте код, мы пришлём отдельное письмо и продолжим разговор в нём.\n\n"
            "Если вы ничего не запрашивали, просто удалите письмо.")),
     "lv": ("Blue White Agency apstiprinājuma kods",
            ("Jūsu kods: {code}\n\nIevadiet to tērzēšanā mājaslapā vai Telegram. Kods ir derīgs 15 minūtes.\n"
-           "Pēc tam varat atbildēt uz šo vēstuli, un saruna turpināsies.\n\n"
+           "Kad ievadīsiet kodu, atsūtīsim atsevišķu vēstuli un turpināsim sarunu tajā.\n\n"
            "Ja neko nepieprasījāt, vienkārši izdzēsiet vēstuli.")),
     "en": ("Blue White Agency verification code",
            ("Your code: {code}\n\nType it in the chat on the website or in Telegram. It is valid for 15 minutes.\n"
-           "After that you can reply to this email and the conversation will continue.\n\n"
+           "Once you enter it, we will send a separate email and continue the conversation there.\n\n"
            "If you did not ask for this, just delete the email.")),
 }
 
